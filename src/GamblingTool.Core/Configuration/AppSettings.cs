@@ -1,0 +1,34 @@
+using System.Text.Json;
+
+namespace GamblingTool.Core.Configuration;
+
+/// <summary>Contents of settings.json. It lives outside the repository and holds the API key.</summary>
+public sealed record AppSettings
+{
+    public string? ApiKey { get; init; }
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    /// <summary>Reads the settings; a missing file gives default settings.</summary>
+    public static AppSettings Load(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return new AppSettings();
+        }
+
+        using var stream = File.OpenRead(path);
+        return JsonSerializer.Deserialize<AppSettings>(stream, Json) ?? new AppSettings();
+    }
+
+    public void Save(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+    }
+}

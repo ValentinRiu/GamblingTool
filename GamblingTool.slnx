@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GamblingTool.App/GamblingTool.App.csproj" />
+    <Project Path="src/GamblingTool.Collector/GamblingTool.Collector.csproj" />
+    <Project Path="src/GamblingTool.Core/GamblingTool.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GamblingTool.Tests/GamblingTool.Tests.csproj" />
+  </Folder>
+</Solution>

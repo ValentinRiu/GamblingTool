@@ -1,0 +1,107 @@
+using GamblingTool.Core.Odds;
+using GamblingTool.Core.Storage;
+
+namespace GamblingTool.Core;
+
+public sealed class GamblingToolOptions
+{
+    /// <summary>Path of the SQLite database file; created if missing.</summary>
+    public required string DatabasePath { get; init; }
+
+    /// <summary>The Odds API key. Only needed to run collector passes.</summary>
+    public string? ApiKey { get; init; }
+
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>HTTP transport for the odds provider; null uses the default network stack.</summary>
+    public HttpMessageHandler? HttpHandler { get; init; }
+
+    /// <summary>Base address of The Odds API; defaults to the public v4 endpoint.</summary>
+    public Uri? OddsApiBaseAddress { get; init; }
+}
+
+/// <summary>Running a collector pass requires an API key and none is configured.</summary>
+public sealed class MissingApiKeyException()
+    : Exception("No The Odds API key is configured (settings.json, \"ApiKey\").");
+
+/// <summary>
+/// The application API: the single entry point used by the collector, the UI and the tests.
+/// Commands change state; queries read it.
+/// </summary>
+public sealed class GamblingToolApp : IDisposable
+{
+    /// <summary>Morning captures cover events starting within this window.</summary>
+    public static readonly TimeSpan CaptureWindow = TimeSpan.FromHours(24);
+
+    private readonly GamblingStore _store;
+    private readonly TimeProvider _time;
+    private readonly HttpClient? _http;
+    private readonly IOddsProvider? _provider;
+
+    private GamblingToolApp(GamblingToolOptions options)
+    {
+        _time = options.TimeProvider;
+        _store = new GamblingStore(options.DatabasePath);
+
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
+        {
+            _http = options.HttpHandler is null
+                ? new HttpClient()
+                : new HttpClient(options.HttpHandler, disposeHandler: false);
+            _http.BaseAddress = options.OddsApiBaseAddress ?? TheOddsApiProvider.DefaultBaseAddress;
+            _http.Timeout = TimeSpan.FromSeconds(30);
+            _provider = new TheOddsApiProvider(_http, options.ApiKey);
+        }
+    }
+
+    public static GamblingToolApp Create(GamblingToolOptions options) => new(options);
+
+    // ---- Commands ----
+
+    /// <summary>
+    /// Runs one collector pass: lists sports and the events of the next 24 hours (free calls),
+    /// then captures the French bookmakers' h2h odds for the sports that have events.
+    /// </summary>
+    public async Task<CollectorPassResult> RunCollectorPassAsync(CancellationToken cancellationToken = default)
+    {
+        var provider = _provider ?? throw new MissingApiKeyException();
+        var now = _time.GetUtcNow();
+        var until = now + CaptureWindow;
+
+        var sports = await provider.GetSportsAsync(cancellationToken);
+        _store.UpsertSports(sports);
+
+        int sportsWithEvents = 0, eventsSeen = 0, snapshots = 0, oddsCalls = 0;
+        foreach (var sport in sports.Where(s => s.Active && !s.HasOutrights))
+        {
+            var events = await provider.GetEventsAsync(sport.Key, now, until, cancellationToken);
+            if (events.Count == 0)
+            {
+                continue;
+            }
+
+            sportsWithEvents++;
+            eventsSeen += events.Count;
+            var odds = await provider.GetOddsAsync(sport.Key, now, until, cancellationToken);
+            oddsCalls++;
+            snapshots += _store.SaveEventsAndOdds(events, odds, SnapshotKind.Morning, now);
+        }
+
+        return new CollectorPassResult(now, sports.Count, sportsWithEvents, eventsSeen, snapshots, oddsCalls);
+    }
+
+    // ---- Queries ----
+
+    /// <summary>Events that have not started yet, with the latest odds of the requested bookmaker.</summary>
+    public IReadOnlyList<UpcomingEvent> GetUpcomingEvents(UpcomingEventsQuery? query = null) =>
+        _store.GetUpcomingEvents(query ?? new UpcomingEventsQuery(), _time.GetUtcNow());
+
+    /// <summary>Sports with at least one upcoming event priced by the bookmaker.</summary>
+    public IReadOnlyList<SportSummary> GetSportsWithUpcomingEvents(string bookmaker = Bookmakers.WinamaxFr) =>
+        _store.GetSportsWithUpcomingEvents(bookmaker, _time.GetUtcNow());
+
+    /// <summary>Every stored snapshot of an event, oldest first, all bookmakers.</summary>
+    public IReadOnlyList<OddsSnapshot> GetOddsHistory(string eventId) => _store.GetOddsHistory(eventId);
+
+    public void Dispose() => _http?.Dispose();
+}

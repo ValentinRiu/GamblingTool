@@ -1,0 +1,55 @@
+using GamblingTool.Core;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GamblingTool.Tests.Support;
+
+/// <summary>
+/// The application under test: real SQLite in a temporary folder, fake clock, fake The Odds API transport.
+/// Tests only talk to <see cref="App"/>, the application API.
+/// </summary>
+internal sealed class TestApp : IDisposable
+{
+    public const string ApiKey = "test-secret-key";
+
+    /// <summary>Default clock: 2026-12-02 08:00 in Paris.</summary>
+    public static readonly DateTimeOffset Morning = new(2026, 12, 2, 7, 0, 0, TimeSpan.Zero);
+
+    private readonly string _directory;
+
+    public TestApp(FakeOddsApi? api = null, DateTimeOffset? now = null, string? apiKey = ApiKey)
+    {
+        _directory = Path.Combine(Path.GetTempPath(), "gamblingtool-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_directory);
+        Api = api ?? FakeOddsApi.StandardMorning();
+        Clock = new FakeTimeProvider(now ?? Morning);
+        App = GamblingToolApp.Create(new GamblingToolOptions
+        {
+            DatabasePath = Path.Combine(_directory, "test.db"),
+            ApiKey = apiKey,
+            TimeProvider = Clock,
+            HttpHandler = Api,
+        });
+    }
+
+    public FakeOddsApi Api { get; }
+
+    public FakeTimeProvider Clock { get; }
+
+    public GamblingToolApp App { get; }
+
+    public void Dispose()
+    {
+        App.Dispose();
+        Api.Dispose();
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best effort: a leftover temp folder is harmless.
+        }
+    }
+}

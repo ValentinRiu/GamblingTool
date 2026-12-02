@@ -1,0 +1,23 @@
+[
+  {
+    "id": "ev-l1-psg-lyon", "sport_key": "soccer_france_ligue_one", "sport_title": "Ligue 1 - France",
+    "commence_time": "2026-12-02T19:45:00Z", "home_team": "Paris Saint Germain", "away_team": "Lyon",
+    "bookmakers": [
+      { "key": "winamax_fr", "title": "Winamax (FR)", "last_update": "2026-12-02T06:58:12Z",
+        "markets": [ { "key": "h2h", "last_update": "2026-12-02T06:58:12Z",
+          "outcomes": [ { "name": "Lyon", "price": 5.2 }, { "name": "Paris Saint Germain", "price": 1.55 }, { "name": "Draw", "price": 4.3 } ] } ] },
+      { "key": "betclic_fr", "title": "Betclic (FR)", "last_update": "2026-12-02T06:57:40Z",
+        "markets": [ { "key": "h2h", "last_update": "2026-12-02T06:57:40Z",
+          "outcomes": [ { "name": "Lyon", "price": 5.0 }, { "name": "Paris Saint Germain", "price": 1.57 }, { "name": "Draw", "price": 4.2 } ] } ] }
+    ]
+  },
+  {
+    "id": "ev-l1-om-losc", "sport_key": "soccer_france_ligue_one", "sport_title": "Ligue 1 - France",
+    "commence_time": "2026-12-02T17:00:00Z", "home_team": "Marseille", "away_team": "Lille",
+    "bookmakers": [
+      { "key": "winamax_fr", "title": "Winamax (FR)", "last_update": "2026-12-02T06:58:12Z",
+        "markets": [ { "key": "h2h", "last_update": "2026-12-02T06:58:12Z",
+          "outcomes": [ { "name": "Marseille", "price": 2.1 }, { "name": "Lille", "price": 3.4 }, { "name": "Draw", "price": 3.35 } ] } ] }
+    ]
+  }
+]
