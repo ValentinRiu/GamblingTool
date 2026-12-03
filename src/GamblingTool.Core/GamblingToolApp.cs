@@ -311,7 +311,7 @@ public sealed class GamblingToolApp : IDisposable
             return new StrategyPassResult(refilled, 0, 0, 0, 0);
         }
 
-        int decided = 0, placed = 0, refused = 0, failed = 0;
+        int decided = 0, placed = 0, refused = 0, failed = 0, filtered = 0;
         IReadOnlyList<MarketEvent>? market = null;
         foreach (var (strategy, _, accountId) in assignments)
         {
@@ -320,18 +320,23 @@ public sealed class GamblingToolApp : IDisposable
                 continue;
             }
             market ??= _store.GetMarketEvents(now);
-            var (p, r, f, proposals) = Decide(strategy, accountId, market, window, now);
-            _store.RecordDecision(window, accountId, now, proposals, p, r, f);
+            var (p, r, f, x, proposals) = Decide(strategy, accountId, market, window, now);
+            _store.RecordDecision(window, accountId, now, proposals, p, r, f, x);
             decided++;
             placed += p;
             refused += r;
             failed += f;
+            filtered += x;
         }
-        return new StrategyPassResult(refilled, decided, placed, refused, failed);
+        return new StrategyPassResult(refilled, decided, placed, refused, failed, filtered);
     }
 
-    /// <summary>One decision of one instance. Never throws: failures and refusals are logged.</summary>
-    private (int Placed, int Refused, int Failed, int Proposals) Decide(StrategyView instance, long accountId,
+    /// <summary>
+    /// One decision of one strategy account. The strategy sees the events that pass its match filters; each proposal
+    /// must pass every filter, then the bet validation. Never throws: failures, filtered and refused proposals are
+    /// logged.
+    /// </summary>
+    private (int Placed, int Refused, int Failed, int Filtered, int Proposals) Decide(StrategyView instance, long accountId,
         IReadOnlyList<MarketEvent> market, DateTimeOffset window, DateTimeOffset now)
     {
         var account = _store.GetAccount(accountId)!;
@@ -339,7 +344,8 @@ public sealed class GamblingToolApp : IDisposable
         try
         {
             var strategy = _catalog.Create(instance.Strategy);
-            proposals = strategy.Decide(new StrategyContext(now, market, instance.Parameters,
+            var visible = StrategyFilters.FilterEvents(market, instance.Parameters, account.Bookmaker, now);
+            proposals = strategy.Decide(new StrategyContext(now, visible, instance.Parameters,
                 new StrategyAccountState(accountId, account.Name, account.Bookmaker, account.CycleNumber,
                     account.Balance, account.OpenBetCount, instance.Staking.StakeFor(account.Balance))))
                 ?? [];
@@ -348,12 +354,25 @@ public sealed class GamblingToolApp : IDisposable
         {
             _store.LogStrategy(now, accountId, window, StrategyLogKind.Failed,
                 $"La stratégie a échoué : {ex.GetType().Name} : {ex.Message}");
-            return (0, 0, 1, 0);
+            return (0, 0, 1, 0, 0);
         }
 
-        int placed = 0, refused = 0;
+        int placed = 0, refused = 0, filtered = 0;
         foreach (var proposal in proposals)
         {
+            var filterReason = (proposal.Selections ?? [])
+                .Select(sel => market.FirstOrDefault(m => m.EventId == sel.EventId) is { } e
+                    ? StrategyFilters.SelectionRejection(e, sel.Outcome, instance.Parameters, account.Bookmaker, now)
+                    : null)
+                .FirstOrDefault(reason => reason is not null);
+            if (filterReason is not null)
+            {
+                filtered++;
+                _store.LogStrategy(now, accountId, window, StrategyLogKind.Filtered,
+                    $"Proposition écartée par les filtres ({filterReason}) : {DescribeProposal(proposal, market)}.");
+                continue;
+            }
+
             PlaceBetResult result;
             try
             {
@@ -382,7 +401,7 @@ public sealed class GamblingToolApp : IDisposable
                     $"Proposition refusée ({result.Rejection}) : {what}. {result.Message}");
             }
         }
-        return (placed, refused, 0, proposals.Count);
+        return (placed, refused, 0, filtered, proposals.Count);
     }
 
     private static string DescribeProposal(BetProposal proposal, IReadOnlyList<MarketEvent> market) =>
@@ -548,7 +567,7 @@ public sealed class GamblingToolApp : IDisposable
         }
 
         var info = _catalog.Describe().Single(c => c.Name == _catalog.Resolve(definition.Strategy));
-        foreach (var parameter in info.Parameters)
+        foreach (var parameter in info.Parameters.Concat(StrategyFilters.ParameterInfos))
         {
             var present = definition.Parameters.Values.TryGetValue(parameter.Name, out var value);
             if (!present)
@@ -559,17 +578,24 @@ public sealed class GamblingToolApp : IDisposable
                 }
                 continue;
             }
-            var expected = parameter.Kind == StrategyParameterKind.Number
-                ? System.Text.Json.JsonValueKind.Number
-                : System.Text.Json.JsonValueKind.String;
-            if (value.ValueKind != expected)
+            var valid = parameter.Kind switch
             {
-                return parameter.Kind == StrategyParameterKind.Number
-                    ? $"Paramètre « {parameter.Label} » : un nombre est attendu."
-                    : $"Paramètre « {parameter.Label} » : un texte est attendu.";
+                StrategyParameterKind.Number => value.ValueKind == System.Text.Json.JsonValueKind.Number,
+                StrategyParameterKind.Boolean => value.ValueKind is System.Text.Json.JsonValueKind.True
+                    or System.Text.Json.JsonValueKind.False,
+                _ => value.ValueKind == System.Text.Json.JsonValueKind.String,
+            };
+            if (!valid)
+            {
+                return parameter.Kind switch
+                {
+                    StrategyParameterKind.Number => $"Paramètre « {parameter.Label} » : un nombre est attendu.",
+                    StrategyParameterKind.Boolean => $"Paramètre « {parameter.Label} » : oui ou non est attendu.",
+                    _ => $"Paramètre « {parameter.Label} » : un texte est attendu.",
+                };
             }
         }
-        return null;
+        return StrategyFilters.Validate(definition.Parameters);
     }
 
     /// <summary>Archives a strategy: it stops betting; its accounts, bets and journal stay.</summary>
@@ -602,6 +628,9 @@ public sealed class GamblingToolApp : IDisposable
     public IReadOnlyList<StrategyView> GetStrategies(bool includeArchived = false) => _store.GetStrategies(includeArchived);
 
     public StrategyView? GetStrategy(long id) => _store.GetStrategy(id);
+
+    /// <summary>The filters every strategy can use, set in its parameters (see <see cref="StrategyFilters"/>).</summary>
+    public IReadOnlyList<StrategyParameterInfo> GetStrategyFilters() => StrategyFilters.ParameterInfos;
 
     /// <summary>The strategy classes with their descriptions and parameters, for the strategy editor.</summary>
     public IReadOnlyList<StrategyClassInfo> GetStrategyClasses() => _catalog.Describe();

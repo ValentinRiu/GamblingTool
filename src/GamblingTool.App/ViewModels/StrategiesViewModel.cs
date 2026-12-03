@@ -64,6 +64,9 @@ public sealed partial class StrategiesViewModel : ObservableObject
 
     public ObservableCollection<ParameterFieldViewModel> Parameters { get; } = [];
 
+    /// <summary>The filters every strategy can use, stored with its parameters.</summary>
+    public ObservableCollection<ParameterFieldViewModel> Filters { get; } = [];
+
     [ObservableProperty]
     private bool _hasNoParameters;
 
@@ -162,6 +165,7 @@ public sealed partial class StrategiesViewModel : ObservableObject
         Name = strategy.Name;
         SelectedClass = ClassNames.FirstOrDefault(c => c == strategy.Strategy) ?? strategy.Strategy;
         BuildParameterFields(strategy.Parameters);
+        BuildFilterFields(strategy.Parameters);
         StakingModeIndex = strategy.Staking.Mode == StakingMode.Fixed ? 0 : 1;
         StakingValue = strategy.Staking.Value.ToString("0.##", Formats.French);
         EditorNote = strategy.IsArchived
@@ -187,6 +191,7 @@ public sealed partial class StrategiesViewModel : ObservableObject
         Name = "";
         SelectedClass = ClassNames.FirstOrDefault();
         BuildParameterFields(new StrategyParameters());
+        BuildFilterFields(new StrategyParameters());
         StakingModeIndex = 0;
         StakingValue = "1";
         Message = "";
@@ -210,14 +215,33 @@ public sealed partial class StrategiesViewModel : ObservableObject
         Parameters.Clear();
         foreach (var p in info?.Parameters ?? [])
         {
-            var text = values.Values.TryGetValue(p.Name, out var v)
-                ? v.ValueKind == JsonValueKind.Number
-                    ? v.GetDecimal().ToString("0.####", Formats.French)
-                    : v.ToString()
-                : typed?.GetValueOrDefault(p.Name) ?? "";
-            Parameters.Add(new ParameterFieldViewModel(p, text));
+            Parameters.Add(Field(p, values, typed));
         }
         HasNoParameters = Parameters.Count == 0;
+    }
+
+    private void BuildFilterFields(StrategyParameters values)
+    {
+        Filters.Clear();
+        foreach (var f in _core.GetStrategyFilters())
+        {
+            Filters.Add(Field(f, values, null));
+        }
+    }
+
+    private static ParameterFieldViewModel Field(StrategyParameterInfo info, StrategyParameters values,
+        IReadOnlyDictionary<string, string>? typed)
+    {
+        if (info.Kind == StrategyParameterKind.Boolean)
+        {
+            return new ParameterFieldViewModel(info, "") { IsChecked = values.Bool(info.Name) };
+        }
+        var text = values.Values.TryGetValue(info.Name, out var v)
+            ? v.ValueKind == JsonValueKind.Number
+                ? v.GetDecimal().ToString("0.####", Formats.French)
+                : v.ToString()
+            : typed?.GetValueOrDefault(info.Name) ?? "";
+        return new ParameterFieldViewModel(info, text);
     }
 
     [RelayCommand(CanExecute = nameof(CanEdit))]
@@ -250,8 +274,16 @@ public sealed partial class StrategiesViewModel : ObservableObject
             return false;
         }
         var values = new Dictionary<string, JsonElement>();
-        foreach (var field in Parameters)
+        foreach (var field in Parameters.Concat(Filters))
         {
+            if (field.IsBoolean)
+            {
+                if (field.IsChecked)
+                {
+                    values[field.Name] = JsonSerializer.SerializeToElement(true);
+                }
+                continue;
+            }
             var text = field.Text.Trim();
             if (text.Length == 0)
             {
@@ -378,8 +410,15 @@ public sealed partial class ParameterFieldViewModel(StrategyParameterInfo info, 
 
     public string Watermark => info.Required ? "obligatoire" : "facultatif";
 
+    public bool IsBoolean => info.Kind == StrategyParameterKind.Boolean;
+
+    public bool IsTextual => !IsBoolean;
+
     [ObservableProperty]
     private string _text = text;
+
+    [ObservableProperty]
+    private bool _isChecked;
 }
 
 /// <summary>A strategy's line of the assignment grid: one check box per bookmaker.</summary>

@@ -227,7 +227,7 @@ internal static class Schema
 
         // 9: strategies defined in the application. A strategy is versioned: editing one that has bets archives it
         // and creates the next version. It is assigned to bookmakers, one account per bookmaker, each assignment
-        // switched on or off.
+        // switched on or off. Decisions count the proposals the strategy's filters set aside.
         """
         CREATE TABLE strategies (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -250,6 +250,8 @@ internal static class Schema
             active      INTEGER NOT NULL,
             PRIMARY KEY (strategy_id, bookmaker)
         );
+
+        ALTER TABLE strategy_decisions ADD COLUMN filtered INTEGER NOT NULL DEFAULT 0;
         """,
     ];
 

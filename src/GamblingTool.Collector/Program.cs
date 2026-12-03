@@ -45,7 +45,7 @@ try
     {
         var s = result.Strategies;
         Console.WriteLine($"Stratégies : {s.Decided} décision(s), {s.Placed} pari(s) placé(s), {s.Refused} refusé(s), " +
-            $"{s.Failed} échec(s), {s.AccountsRefilled} recharge(s) automatique(s).");
+            $"{s.Failed} échec(s), {s.Filtered} écarté(s) par les filtres, {s.AccountsRefilled} recharge(s) automatique(s).");
     }
     var credits = result.Credits;
     Console.WriteLine(

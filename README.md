@@ -56,6 +56,11 @@ Juste après la capture du matin, chaque compte actif décide une fois pour la j
 les mêmes règles que les paris manuels (refusées si invalides, avec la raison dans le journal `strategy_log`). Un
 compte de stratégie à sec se recharge seul.
 
+- **Filtres communs**, tous facultatifs et sans coût en crédits (calculés sur les cotes de la capture du matin) :
+  marge max du bookmaker sur le match, écart min de la cote avec la moyenne des autres bookmakers, meilleure cote du
+  marché seulement, issues retenues (1, N, 2), délai min et max avant le coup d'envoi, nombre min de bookmakers sur le
+  match, jours du match. La stratégie ne voit que les matchs qui passent les filtres de match ; une proposition qui ne
+  passe pas un filtre est écartée et notée dans le journal avec la raison.
 - `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
   cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`,
   `Sport` (préfixe de clé, ex. `soccer`).

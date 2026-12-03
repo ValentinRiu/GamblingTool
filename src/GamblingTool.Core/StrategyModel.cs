@@ -10,6 +10,9 @@ public enum StrategyLogKind
 
     /// <summary>The strategy threw, or is badly configured: nothing was placed.</summary>
     Failed,
+
+    /// <summary>A proposal did not pass the strategy's filters and was not placed.</summary>
+    Filtered,
 }
 
 /// <summary>One line of the strategy journal.</summary>
@@ -24,7 +27,8 @@ public sealed record StrategyLogEntry(
     long? BetId);
 
 /// <summary>What the strategies did during a pass.</summary>
-public sealed record StrategyPassResult(int AccountsRefilled, int Decided, int Placed, int Refused, int Failed)
+public sealed record StrategyPassResult(int AccountsRefilled, int Decided, int Placed, int Refused, int Failed,
+    int Filtered = 0)
 {
     public static readonly StrategyPassResult None = new(0, 0, 0, 0, 0);
 }

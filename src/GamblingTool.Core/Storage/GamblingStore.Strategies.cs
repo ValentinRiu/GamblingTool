@@ -260,16 +260,16 @@ internal sealed partial class GamblingStore
     }
 
     public void RecordDecision(DateTimeOffset windowStart, long accountId, DateTimeOffset now, int proposals,
-        int placed, int refused, int failed)
+        int placed, int refused, int failed, int filtered)
     {
         using var connection = Open();
         using var tx = connection.BeginTransaction();
         Execute(connection, tx, """
-            INSERT INTO strategy_decisions (window_start, account_id, decided_at, proposals, placed, refused, failed)
-            VALUES ($w, $account, $now, $proposals, $placed, $refused, $failed);
+            INSERT INTO strategy_decisions (window_start, account_id, decided_at, proposals, placed, refused, failed, filtered)
+            VALUES ($w, $account, $now, $proposals, $placed, $refused, $failed, $filtered);
             """,
             ("$w", Iso.Format(windowStart)), ("$account", accountId), ("$now", Iso.Format(now)),
-            ("$proposals", proposals), ("$placed", placed), ("$refused", refused), ("$failed", failed));
+            ("$proposals", proposals), ("$placed", placed), ("$refused", refused), ("$failed", failed), ("$filtered", filtered));
         tx.Commit();
     }
 

@@ -340,7 +340,7 @@
             <StackPanel Spacing="10" Margin="0,0,14,0">
               <TextBlock Text="{Binding EditorTitle}" Classes="title" Margin="0" />
               <TextBlock Text="{Binding EditorNote}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto" IsEnabled="{Binding CanEdit}">
+              <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto" IsEnabled="{Binding CanEdit}">
                 <TextBlock Text="Nom" VerticalAlignment="Center" />
                 <TextBox Grid.Column="1" Text="{Binding Name}" MaxWidth="420" HorizontalAlignment="Left" Width="420" />
                 <TextBlock Grid.Row="1" Text="Type" VerticalAlignment="Center" Margin="0,8,0,0" />
@@ -356,9 +356,29 @@
               <ItemsControl ItemsSource="{Binding Parameters}" IsEnabled="{Binding CanEdit}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ParameterFieldViewModel">
-                    <Grid ColumnDefinitions="160,140,*" Margin="0,3">
+                    <Grid ColumnDefinitions="220,140,*" Margin="0,3">
                       <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                      <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}" />
+                      <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}"
+                               IsVisible="{Binding IsTextual}" />
+                      <CheckBox Grid.Column="1" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsBoolean}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Help}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                 VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="Filtres" FontWeight="SemiBold" Margin="0,6,0,0" />
+              <TextBlock Text="Communs à tous les types de stratégie, tous facultatifs. La stratégie ne voit que les matchs qui passent les filtres ; une proposition qui ne les respecte pas est écartée et notée dans le journal."
+                         Classes="muted" FontSize="12" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Filters}" IsEnabled="{Binding CanEdit}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ParameterFieldViewModel">
+                    <Grid ColumnDefinitions="220,140,*" Margin="0,3">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}"
+                               IsVisible="{Binding IsTextual}" />
+                      <CheckBox Grid.Column="1" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsBoolean}" />
                       <TextBlock Grid.Column="2" Text="{Binding Help}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                  VerticalAlignment="Center" Margin="10,0,0,0" />
                     </Grid>

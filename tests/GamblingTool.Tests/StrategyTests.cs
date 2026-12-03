@@ -345,6 +345,97 @@ public sealed class StrategyTests
         Assert.Equal("betclic_fr", t.App.GetManualAccount().Bookmaker);
     }
 
+    private static TestStrategy WithParameters(string name, string strategy, string bookmaker,
+        params (string Name, object Value)[] parameters) =>
+        new(new StrategyDefinition(name, strategy, Staking.FixedAmount(5), StrategyParameters.Of(parameters)), bookmaker);
+
+    private static TestStrategy OddsGapFiltered(string name, string bookmaker, params (string Name, object Value)[] filters) =>
+        WithParameters(name, "OddsGap", bookmaker, [("MinOdds", 3), ("MinGap", 0.15m), .. filters]);
+
+    [Fact]
+    public async Task Match_filters_decide_which_events_a_strategy_sees()
+    {
+        // Wednesday 2 December, 08:00 in Paris. Winamax margins: OM-Lille 6.88 %, PSG-Lyon 7.01 %; Arsenal-Chelsea is
+        // only priced by Betclic. Kick-offs in 10 h (OM-Lille), 12.75 h (PSG-Lyon) and 13 h (Arsenal-Chelsea).
+        var seen = new Dictionary<string, IReadOnlyList<string>>();
+        var catalog = StrategyCatalog.CreateDefault().Register("Seen", () => new ProposeStrategy(
+            context => seen[context.Account.Name] = context.Events.Select(e => e.EventId).Order().ToList()));
+        using var t = await MorningAsync(
+        [
+            WithParameters("Marge", "Seen", "winamax_fr", ("MaxMargin", 6.95m)),
+            WithParameters("Délai", "Seen", "winamax_fr", ("MinHours", 11), ("MaxHours", 12.9m)),
+            WithParameters("Deux bookmakers", "Seen", "winamax_fr", ("MinBookmakers", 2)),
+            WithParameters("Week-end", "Seen", "winamax_fr", ("Days", "sam,dim")),
+            WithParameters("Mercredi", "Seen", "winamax_fr", ("Days", "mer")),
+        ], catalog);
+
+        Assert.Equal([OmLosc], seen["Marge · winamax_fr"]);
+        Assert.Equal([PsgLyon], seen["Délai · winamax_fr"]);
+        Assert.Equal([PsgLyon], seen["Deux bookmakers · winamax_fr"]);
+        Assert.Empty(seen["Week-end · winamax_fr"]);
+        Assert.Equal([ArsenalChelsea, OmLosc, PsgLyon], seen["Mercredi · winamax_fr"]);
+    }
+
+    [Fact]
+    public async Task Pick_filters_set_aside_proposals_and_log_why()
+    {
+        // OddsGap picks Lyon: 5.20 at Winamax (4 % above Betclic's 5.00), 5.00 at Betclic; and Chelsea 3.80 at Betclic.
+        using var t = await MorningAsync(
+        [
+            OddsGapFiltered("Value 3", "winamax_fr", ("MinValue", 3)),
+            OddsGapFiltered("Value 5", "winamax_fr", ("MinValue", 5)),
+            OddsGapFiltered("Meilleure", "winamax_fr", ("BestPrice", true)) with { Bookmakers = ["winamax_fr", "betclic_fr"] },
+            OddsGapFiltered("Domicile", "winamax_fr", ("Outcomes", "1")),
+        ]);
+
+        Assert.Single(t.App.GetOpenBets(Account(t, "Value 3").Id));
+        Assert.Empty(t.App.GetOpenBets(Account(t, "Value 5").Id));
+        Assert.Equal("Proposition écartée par les filtres (cote 4 % par rapport à la moyenne (5), moins de 5 %) : " +
+            "Paris Saint Germain – Lyon (Lyon).", Assert.Single(t.App.GetStrategyLog(Account(t, "Value 5").Id)).Message);
+        Assert.Single(t.App.GetOpenBets(Account(t, "Meilleure").Id));
+        // At Betclic: Lyon is set aside (Winamax pays 5.20); Chelsea, priced by Betclic alone, is placed.
+        var betclic = Account(t, "Meilleure", "betclic_fr");
+        Assert.Equal(["Chelsea"], t.App.GetOpenBets(betclic.Id).Select(b => b.Selections[0].Outcome));
+        Assert.Contains(t.App.GetStrategyLog(betclic.Id), l => l.Kind == StrategyLogKind.Filtered &&
+            l.Message.StartsWith("Proposition écartée par les filtres (un autre bookmaker paie plus (5,2))"));
+        var home = Assert.Single(t.App.GetStrategyLog(Account(t, "Domicile").Id));
+        Assert.Equal((StrategyLogKind.Filtered, "Proposition écartée par les filtres (issue 2 non retenue) : " +
+            "Paris Saint Germain – Lyon (Lyon)."), (home.Kind, home.Message));
+    }
+
+    [Fact]
+    public async Task A_proposal_on_a_match_the_filters_hide_is_set_aside()
+    {
+        var catalog = StrategyCatalog.CreateDefault().Register("Blind", () => new ProposeStrategy(
+            BetProposal.Single(OmLosc, "Marseille")));
+        using var t = await MorningAsync([WithParameters("Aveugle", "Blind", "winamax_fr", ("MaxHours", 5))], catalog);
+
+        var log = Assert.Single(t.App.GetStrategyLog(Account(t, "Aveugle").Id));
+        Assert.Equal("Proposition écartée par les filtres (coup d'envoi dans 10 h, plus de 5 h) : Marseille – Lille (Marseille).",
+            log.Message);
+        Assert.Empty(t.App.GetOpenBets(Account(t, "Aveugle").Id));
+    }
+
+    [Fact]
+    public void Filter_values_are_checked_when_a_strategy_is_saved()
+    {
+        using var t = new TestApp();
+        string? Refusal(params (string Name, object Value)[] filters) => t.App.SaveStrategy(null,
+            OddsGapFiltered("Filtrée", "winamax_fr", filters).Definition).Message;
+
+        Assert.Equal("Filtre « Issues » : utilisez 1, N et 2, séparés par des virgules.", Refusal(("Outcomes", "X")));
+        Assert.Equal("Filtre « Jours du match » : utilisez lun, mar, mer, jeu, ven, sam, dim, séparés par des virgules.",
+            Refusal(("Days", "demain")));
+        Assert.Equal("Filtres de délai : le délai min dépasse le délai max.", Refusal(("MinHours", 5), ("MaxHours", 2)));
+        Assert.Equal("Paramètre « Meilleure cote du marché » : oui ou non est attendu.", Refusal(("BestPrice", "oui")));
+        Assert.Equal("Filtre « Bookmakers min sur le match » : un nombre entier est attendu.", Refusal(("MinBookmakers", 1.5m)));
+        Assert.Equal("Filtre « Marge max du bookmaker (%) » : une valeur positive est attendue.", Refusal(("MaxMargin", -1)));
+        Assert.True(t.App.SaveStrategy(null, OddsGapFiltered("Valide", "winamax_fr",
+            ("Outcomes", "1, n"), ("Days", "samedi,dim"), ("BestPrice", false)).Definition).Accepted);
+        Assert.Equal(["MaxMargin", "MinValue", "BestPrice", "Outcomes", "MinHours", "MaxHours", "MinBookmakers", "Days"],
+            t.App.GetStrategyFilters().Select(f => f.Name));
+    }
+
     private sealed class ProposeStrategy(Action<StrategyContext>? onDecide, params BetProposal[] proposals) : IStrategy
     {
         public ProposeStrategy(params BetProposal[] proposals) : this(null, proposals)

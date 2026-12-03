@@ -29,6 +29,9 @@ public enum StrategyParameterKind
 {
     Number,
     Text,
+
+    /// <summary>Yes or no (true / false in the parameters).</summary>
+    Boolean,
 }
 
 /// <summary>One parameter a strategy reads: its key in the parameters, a label and whether it is required.</summary>
@@ -65,6 +68,34 @@ public sealed record MarketEvent(
     /// <summary>The h2h odds of one bookmaker (home, draw, away order), empty if it does not price the event.</summary>
     public IReadOnlyList<OutcomeOdds> OddsAt(string bookmaker) =>
         OddsByBookmaker.TryGetValue(bookmaker, out var odds) ? odds : [];
+
+    /// <summary>
+    /// The bookmaker's margin on the match: sum of 1/odds − 1 (0.06 for 6 %). Null if it does not price at least two
+    /// outcomes.
+    /// </summary>
+    public decimal? Margin(string bookmaker)
+    {
+        var odds = OddsAt(bookmaker);
+        return odds.Count < 2 || odds.Any(o => o.Price <= 0) ? null : odds.Sum(o => 1m / o.Price) - 1m;
+    }
+
+    /// <summary>Average odds of an outcome over the bookmakers pricing it, optionally leaving one out; null if none.</summary>
+    public decimal? AveragePrice(string outcome, string? excludingBookmaker = null)
+    {
+        var prices = PricesOf(outcome, excludingBookmaker).ToList();
+        return prices.Count == 0 ? null : prices.Average();
+    }
+
+    /// <summary>Highest odds of an outcome over the bookmakers, optionally leaving one out; null if none.</summary>
+    public decimal? BestPrice(string outcome, string? excludingBookmaker = null)
+    {
+        var prices = PricesOf(outcome, excludingBookmaker).ToList();
+        return prices.Count == 0 ? null : prices.Max();
+    }
+
+    private IEnumerable<decimal> PricesOf(string outcome, string? excludingBookmaker) =>
+        OddsByBookmaker.Where(b => b.Key != excludingBookmaker)
+            .SelectMany(b => b.Value.Where(o => o.Outcome == outcome).Select(o => o.Price));
 }
 
 /// <summary>The strategy's account: where it bets, what it has, and the stake its staking mode gives now.</summary>
@@ -140,6 +171,10 @@ public sealed class StrategyParameters
             : throw new StrategyConfigurationException($"Paramètre numérique « {name} » manquant ou invalide.");
 
     public decimal Decimal(string name, decimal fallback) => Has(name) ? Decimal(name) : fallback;
+
+    /// <summary>A yes/no parameter; false when missing.</summary>
+    public bool Bool(string name) =>
+        _values.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     public string? String(string name, string? fallback = null) =>
         _values.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : fallback;
