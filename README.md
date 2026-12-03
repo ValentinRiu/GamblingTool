@@ -26,7 +26,10 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   jamais : chaque jour, il peut dépenser (plafond − crédits déjà consommés ce mois-ci avant aujourd'hui) / jours restants
   dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
   d'événements d'abord), scores des sports avec des paris en cours, autres scores. Chaque appel est journalisé avec son
-  coût dans la table `api_calls` ;
+  coût dans la table `api_calls`.
+  `ClosingOddsEnabled` (`true` par défaut) active les captures de clôture : une passe capture les cotes des événements
+  qui commencent dans les 30 minutes et n'en ont pas encore, en dernier dans le budget. Une clôture manquée est
+  enregistrée comme trou de collecte ;
 - `gamblingtool.db` : la base SQLite.
 
 ## Commandes

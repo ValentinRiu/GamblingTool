@@ -23,6 +23,7 @@ public partial class App : Application
                 DatabasePath = paths.DatabasePath,
                 ApiKey = settings.ApiKey,
                 MonthlyCreditCap = settings.MonthlyCreditCap,
+                ClosingOddsEnabled = settings.ClosingOddsEnabled,
             });
 
             var viewModel = new MainWindowViewModel(core);

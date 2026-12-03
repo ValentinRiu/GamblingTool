@@ -93,12 +93,12 @@ internal sealed partial class GamblingStore
         tx.Commit();
     }
 
-    public long StartRun(DateTimeOffset now)
+    public long StartRun(DateTimeOffset now, bool closingEnabled)
     {
         using var connection = Open();
         return (long)Scalar(connection, null,
-            "INSERT INTO collector_runs (started_at, outcome) VALUES ($now, 'Running') RETURNING id;",
-            ("$now", Iso.Format(now)))!;
+            "INSERT INTO collector_runs (started_at, outcome, closing_enabled) VALUES ($now, 'Running', $closing) RETURNING id;",
+            ("$now", Iso.Format(now)), ("$closing", closingEnabled))!;
     }
 
     public void FinishRun(long runId, DateTimeOffset now, CollectorRunOutcome outcome, string? error,

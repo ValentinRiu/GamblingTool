@@ -21,6 +21,9 @@ public sealed class GamblingToolOptions
 
     /// <summary>Monthly credit cap the collector never exceeds; null means no cap.</summary>
     public int? MonthlyCreditCap { get; init; }
+
+    /// <summary>Whether passes take closing captures (odds shortly before kick-off).</summary>
+    public bool ClosingOddsEnabled { get; init; }
 }
 
 /// <summary>Running a collector pass requires an API key and none is configured.</summary>
@@ -45,6 +48,12 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>An event without result this long after kick-off becomes unsettleable (treated as cancelled).</summary>
     public static readonly TimeSpan ResultDeadline = TimeSpan.FromDays(3);
 
+    /// <summary>Closing captures cover the events kicking off within this window.</summary>
+    public static readonly TimeSpan ClosingWindow = TimeSpan.FromMinutes(30);
+
+    /// <summary>Missed closings are only looked for this far back.</summary>
+    private static readonly TimeSpan ClosingLookBack = TimeSpan.FromDays(3);
+
     /// <summary>A sport's scores are asked for at most once in this interval.</summary>
     public static readonly TimeSpan ScoresRecheckInterval = TimeSpan.FromHours(1);
 
@@ -57,11 +66,13 @@ public sealed class GamblingToolApp : IDisposable
     private readonly IOddsProvider? _provider;
     private readonly int? _monthlyCreditCap;
     private readonly string _lockPath;
+    private readonly bool _closingOddsEnabled;
 
     private GamblingToolApp(GamblingToolOptions options)
     {
         _time = options.TimeProvider;
         _monthlyCreditCap = options.MonthlyCreditCap;
+        _closingOddsEnabled = options.ClosingOddsEnabled;
         _store = new GamblingStore(options.DatabasePath);
         _lockPath = Path.GetFullPath(options.DatabasePath) + ".collector.lock";
         _store.EnsureManualAccount(_time.GetUtcNow());
@@ -93,6 +104,9 @@ public sealed class GamblingToolApp : IDisposable
     /// for a result, the sports with open bets first, each sport at most once per
     /// <see cref="ScoresRecheckInterval"/>.</item>
     /// <item>Settlement (wins, losses, cancellations, postponements, unsettleable events, recorded as lost scores).</item>
+    /// <item>When enabled, closing captures (last priority): the odds of the sports with events kicking off within
+    /// <see cref="ClosingWindow"/> that have no closing capture yet. Events that kicked off since the previous run
+    /// without one are recorded as missed closings.</item>
     /// </list>
     /// Every run is recorded with its outcome. Only one pass runs at a time on a database
     /// (<see cref="CollectorBusyException"/> otherwise).
@@ -103,11 +117,11 @@ public sealed class GamblingToolApp : IDisposable
         using var passLock = AcquirePassLock();
 
         var now = _time.GetUtcNow();
-        var runId = _store.StartRun(now);
+        var runId = _store.StartRun(now, _closingOddsEnabled);
         var usedBefore = _store.GetCreditUsage(_monthlyCreditCap, now).UsedToday;
         try
         {
-            var result = await RunPassAsync(provider, now, usedBefore, cancellationToken);
+            var result = await RunPassAsync(provider, now, usedBefore, runId, cancellationToken);
             _store.FinishRun(runId, _time.GetUtcNow(), CollectorRunOutcome.Succeeded, null, result.CreditsSpent,
                 result.Credits);
             return result;
@@ -122,7 +136,7 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     private async Task<CollectorPassResult> RunPassAsync(IOddsProvider provider, DateTimeOffset now, int usedBefore,
-        CancellationToken cancellationToken)
+        long runId, CancellationToken cancellationToken)
     {
         var until = now + CaptureWindow;
         var lastGap = _store.LastGapId();
@@ -191,10 +205,36 @@ public sealed class GamblingToolApp : IDisposable
         // 4. Settlement.
         var settlement = _store.Settle(now, PostponementLimit, ResultDeadline);
 
+        // 5. Closing captures, last in the budget.
+        int closingCalls = 0, closingSnapshots = 0;
+        var closingSkipped = new List<string>();
+        if (_closingOddsEnabled)
+        {
+            var closingUntil = now + ClosingWindow;
+            foreach (var (sportKey, eventIds) in _store.GetClosingDue(now, closingUntil))
+            {
+                if (!CanAfford(CreditCosts.Odds))
+                {
+                    closingSkipped.Add(sportKey);
+                    continue;
+                }
+                var odds = await CallAsync(ApiCallKind.ClosingOdds, sportKey, CreditCosts.Odds,
+                    () => provider.GetOddsAsync(sportKey, now, closingUntil, cancellationToken));
+                closingCalls++;
+                closingSnapshots += _store.SaveClosing(eventIds, odds, now);
+            }
+
+            if (_store.PreviousClosingRunStart(runId) is { } previous)
+            {
+                var since = previous > now - ClosingLookBack ? previous : now - ClosingLookBack;
+                _store.RecordMissedClosings(since, now);
+            }
+        }
+
         var credits = _store.GetCreditUsage(_monthlyCreditCap, now);
         return new CollectorPassResult(now, sportsListed, sportsWithEvents, eventsSeen, snapshots, oddsCalls,
             scoreCalls, settlement, credits.UsedToday - usedBefore, oddsSkipped, scoresSkipped, credits, window,
-            captureStarted, _store.GetCollectionGaps(lastGap));
+            captureStarted, _store.GetCollectionGaps(lastGap), closingCalls, closingSnapshots, closingSkipped);
 
         bool CanAfford(int cost) => _store.GetCreditUsage(_monthlyCreditCap, now).CanAfford(cost);
 

@@ -236,7 +236,12 @@ internal sealed partial class GamblingStore
             SELECT b.id, b.account_id, c.number, b.placed_at, b.stake_cents, b.bookmaker, b.status,
                    s.id, s.event_id, sp.title, e.home_team, e.away_team, e.commence_time,
                    s.market, s.outcome, s.price, s.snapshot_id, s.status,
-                   b.payout_cents, b.settled_at, s.void_reason, e.home_score, e.away_score
+                   b.payout_cents, b.settled_at, s.void_reason, e.home_score, e.away_score,
+                   (SELECT p.price FROM odds_snapshots os
+                    JOIN odds_prices p ON p.snapshot_id = os.id
+                    WHERE os.event_id = s.event_id AND os.kind = 'Closing'
+                      AND p.bookmaker = b.bookmaker AND p.market = s.market AND p.outcome = s.outcome
+                    ORDER BY os.captured_at DESC, os.id DESC LIMIT 1) AS closing_price
             FROM bets b
             JOIN cycles c ON c.id = b.cycle_id
             JOIN selections s ON s.bet_id = b.id
@@ -273,7 +278,8 @@ internal sealed partial class GamblingStore
                     Enum.Parse<SelectionStatus>(reader.GetString(17)),
                     reader.IsDBNull(20) ? null : Enum.Parse<VoidReason>(reader.GetString(20)),
                     reader.IsDBNull(21) ? null : reader.GetInt32(21),
-                    reader.IsDBNull(22) ? null : reader.GetInt32(22)));
+                    reader.IsDBNull(22) ? null : reader.GetInt32(22),
+                    reader.IsDBNull(23) ? null : reader.GetDecimal(23)));
             }
         }
 

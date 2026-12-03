@@ -20,6 +20,7 @@ using var app = GamblingToolApp.Create(new GamblingToolOptions
     DatabasePath = paths.DatabasePath,
     ApiKey = settings.ApiKey,
     MonthlyCreditCap = settings.MonthlyCreditCap,
+    ClosingOddsEnabled = settings.ClosingOddsEnabled,
 });
 
 try
@@ -34,6 +35,10 @@ try
     {
         Console.WriteLine("Capture du matin de cette fenêtre déjà faite : seules les cotes manquantes sont demandées.");
     }
+    if (result.ClosingCalls + result.ClosingSkippedForBudget.Count > 0)
+    {
+        Console.WriteLine($"Clôtures : {result.ClosingSnapshots} captures ({result.ClosingCalls} appels).");
+    }
     var credits = result.Credits;
     Console.WriteLine(
         $"Crédits : {result.CreditsSpent} dépensés, {credits.UsedToday}/{credits.DayBudget} aujourd'hui, " +
@@ -45,11 +50,12 @@ try
             string.Join(" · ", new[] { gap.WindowStart is { } w ? $"fenêtre du {ParisTime.ToParis(w):dd/MM/yyyy HH:mm}" : null,
                 gap.SportKey, gap.EventId, gap.Detail }.Where(p => p is not null)));
     }
-    if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count > 0)
+    if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count + result.ClosingSkippedForBudget.Count > 0)
     {
         Console.WriteLine(
             $"Budget du jour atteint : cotes non capturées pour {Describe(result.OddsSkippedForBudget)}, " +
-            $"scores non demandés pour {Describe(result.ScoresSkippedForBudget)}.");
+            $"scores non demandés pour {Describe(result.ScoresSkippedForBudget)}, " +
+            $"clôtures non capturées pour {Describe(result.ClosingSkippedForBudget)}.");
     }
     Console.WriteLine($"Base : {paths.DatabasePath}");
     return 0;

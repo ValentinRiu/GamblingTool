@@ -119,7 +119,10 @@ public sealed record CollectorPassResult(
     CreditUsage Credits,
     DateTimeOffset MorningWindowStart,
     bool MorningCaptureStarted,
-    IReadOnlyList<CollectionGapView> NewGaps);
+    IReadOnlyList<CollectionGapView> NewGaps,
+    int ClosingCalls,
+    int ClosingSnapshots,
+    IReadOnlyList<string> ClosingSkippedForBudget);
 
 /// <summary>What a settlement step did.</summary>
 public sealed record SettlementResult(int SelectionsSettled, int BetsSettled, int EventsMarkedUnsettleable);

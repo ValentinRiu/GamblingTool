@@ -10,6 +10,9 @@ public sealed record AppSettings
     /// <summary>Monthly The Odds API credit cap the collector never exceeds (free plan: 500).</summary>
     public int MonthlyCreditCap { get; init; } = CreditCosts.FreePlanMonthlyCap;
 
+    /// <summary>Closing captures (odds in the 30 minutes before kick-off), last in the credit budget.</summary>
+    public bool ClosingOddsEnabled { get; init; } = true;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

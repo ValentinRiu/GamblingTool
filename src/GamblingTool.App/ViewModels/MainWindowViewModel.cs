@@ -218,7 +218,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             $"{result.Settlement.BetsSettled} pari(s) réglé(s)",
             $"{result.CreditsSpent} crédit(s) dépensé(s)",
         };
-        if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count > 0)
+        if (result.ClosingSnapshots > 0)
+        {
+            parts.Insert(1, $"{result.ClosingSnapshots} clôture(s)");
+        }
+        if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count +
+            result.ClosingSkippedForBudget.Count > 0)
         {
             parts.Add("budget du jour atteint");
         }

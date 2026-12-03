@@ -18,9 +18,10 @@ internal sealed class TestApp : IDisposable
     private readonly string _directory;
 
     public TestApp(FakeOddsApi? api = null, DateTimeOffset? now = null, string? apiKey = ApiKey,
-        int? monthlyCreditCap = null)
+        int? monthlyCreditCap = null, bool closingOddsEnabled = false)
     {
         _monthlyCreditCap = monthlyCreditCap;
+        _closingOddsEnabled = closingOddsEnabled;
         _directory = Path.Combine(Path.GetTempPath(), "gamblingtool-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_directory);
         Api = api ?? FakeOddsApi.StandardMorning();
@@ -30,7 +31,10 @@ internal sealed class TestApp : IDisposable
     }
 
     private readonly string? _apiKey;
+
+    public string DatabasePath => Path.Combine(_directory, "test.db");
     private readonly int? _monthlyCreditCap;
+    private readonly bool _closingOddsEnabled;
 
     /// <summary>
     /// Opens a second application instance on the same database, as a restart would, optionally with another
@@ -38,11 +42,12 @@ internal sealed class TestApp : IDisposable
     /// </summary>
     public GamblingToolApp OpenAnother(int? monthlyCreditCap = null) => GamblingToolApp.Create(new GamblingToolOptions
     {
-        DatabasePath = Path.Combine(_directory, "test.db"),
+        DatabasePath = DatabasePath,
         ApiKey = _apiKey,
         TimeProvider = Clock,
         HttpHandler = Api,
         MonthlyCreditCap = monthlyCreditCap ?? _monthlyCreditCap,
+        ClosingOddsEnabled = _closingOddsEnabled,
     });
 
     /// <summary>The app after a morning pass of the standard scenario.</summary>

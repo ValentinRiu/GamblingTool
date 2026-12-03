@@ -14,6 +14,7 @@ public sealed class SettingsTests
             var defaults = AppSettings.Load(paths.SettingsPath);
             Assert.Null(defaults.ApiKey);
             Assert.Equal(500, defaults.MonthlyCreditCap);
+            Assert.True(defaults.ClosingOddsEnabled);
 
             new AppSettings { ApiKey = "abc", MonthlyCreditCap = 20_000 }.Save(paths.SettingsPath);
 

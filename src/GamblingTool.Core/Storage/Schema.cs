@@ -183,6 +183,18 @@ internal static class Schema
         );
         CREATE INDEX ix_collection_gaps_detected ON collection_gaps(detected_at);
         """,
+
+        // 7: closing captures. One row per event whose closing odds were asked for (snapshot null when the
+        // bookmakers no longer priced it) or recorded as missed, so that nothing is captured or recorded twice.
+        """
+        CREATE TABLE closing_captures (
+            event_id    TEXT PRIMARY KEY REFERENCES events(id),
+            attempted_at TEXT NOT NULL,
+            snapshot_id INTEGER REFERENCES odds_snapshots(id),
+            missed      INTEGER NOT NULL DEFAULT 0
+        );
+        ALTER TABLE collector_runs ADD COLUMN closing_enabled INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

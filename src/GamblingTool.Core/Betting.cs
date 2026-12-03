@@ -161,7 +161,15 @@ public sealed record SelectionView(
     SelectionStatus Status,
     VoidReason? VoidReason,
     int? HomeScore,
-    int? AwayScore);
+    int? AwayScore,
+    decimal? ClosingPrice = null)
+{
+    /// <summary>
+    /// Odds taken against the closing odds (taken / closing − 1): positive when the bet beat the closing line.
+    /// Null without closing odds for this outcome at the bet's bookmaker.
+    /// </summary>
+    public decimal? ClosingLineValue => ClosingPrice is { } closing and > 0 ? Price / closing - 1m : null;
+}
 
 internal static class Money
 {

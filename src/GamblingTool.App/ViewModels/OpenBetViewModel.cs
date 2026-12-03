@@ -25,6 +25,7 @@ public sealed class SelectionLineViewModel(SelectionView s, bool showMatch)
             ? Formats.Match(s.HomeTeam, s.AwayTeam, s.EventId) + " · " + Formats.OutcomeLabel(s.OutcomeKind, s.Outcome)
             : Formats.OutcomeDescription(s.OutcomeKind, s.Outcome))
         + " · " + Formats.Odds(s.Price)
+        + (s.ClosingPrice is { } closing ? $" (clôture {Formats.Odds(closing)})" : "")
         + (s.HomeScore is { } h && s.AwayScore is { } a ? $" · {h} – {a}" : "")
         + (s.Status == SelectionStatus.Open && !showMatch ? " · " + Formats.ParisDateTime(s.CommenceTime) : "");
 
