@@ -13,6 +13,12 @@ public sealed record AppSettings
     /// <summary>Closing captures (odds in the 30 minutes before kick-off), last in the credit budget.</summary>
     public bool ClosingOddsEnabled { get; init; } = true;
 
+    /// <summary>
+    /// A sport is excluded from betting when this many of its most recent finished events all got no result
+    /// (0 disables the exclusion).
+    /// </summary>
+    public int SportExclusionThreshold { get; init; } = GamblingToolApp.DefaultSportExclusionThreshold;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

@@ -116,7 +116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Sports.Add(AllSports);
         foreach (var sport in _core.GetSportsWithUpcomingEvents(Bookmaker))
         {
-            Sports.Add(new SportFilter(sport.Key, $"{sport.Title} ({sport.UpcomingEventCount})"));
+            Sports.Add(new SportFilter(sport.Key, SportLabel(sport)));
         }
 
         // Re-selecting triggers LoadEvents; fall back to all sports if the sport disappeared.
@@ -267,6 +267,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         return text;
     }
+
+    internal static string SportLabel(SportSummary sport) =>
+        $"{sport.Title} ({sport.UpcomingEventCount})"
+        + (sport.Coverage is { } coverage ? $" · résultats {coverage.ToString("0 %", Formats.French)}" : "")
+        + (sport.IsExcluded ? " · exclu des paris" : "");
 
     private static string MovementLabel(BalanceMovementKind kind) => kind switch
     {

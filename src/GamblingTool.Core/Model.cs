@@ -78,12 +78,25 @@ public sealed record UpcomingEvent(
     DateTimeOffset CommenceTime,
     IReadOnlyList<OutcomeOdds> Odds,
     long? SnapshotId,
-    DateTimeOffset? OddsCapturedAt);
+    DateTimeOffset? OddsCapturedAt,
+    bool SportExcluded = false);
 
 public sealed record OutcomeOdds(string Outcome, OutcomeKind Kind, decimal Price);
 
-/// <summary>A sport that has upcoming events, for filtering.</summary>
-public sealed record SportSummary(string Key, string Title, int UpcomingEventCount);
+/// <summary>A sport that has upcoming events, for filtering, with its result coverage.</summary>
+public sealed record SportSummary(
+    string Key, string Title, int UpcomingEventCount, double? Coverage = null, bool IsExcluded = false);
+
+/// <summary>
+/// How well results come back for a sport: <see cref="SettledEvents"/> (a result was obtained, cancellation
+/// included) out of <see cref="FinishedEvents"/> (settled or unsettleable). An excluded sport can no longer be bet
+/// on; its odds are still collected and its scores still asked for, so it comes back once results return.
+/// </summary>
+public sealed record SportCoverage(string Key, string Title, int FinishedEvents, int SettledEvents, bool IsExcluded)
+{
+    /// <summary>Settled / finished, null before any event finished.</summary>
+    public double? Coverage => FinishedEvents == 0 ? null : (double)SettledEvents / FinishedEvents;
+}
 
 /// <summary>One stored capture of an event's odds, across all bookmakers.</summary>
 public sealed record OddsSnapshot(
@@ -122,7 +135,8 @@ public sealed record CollectorPassResult(
     IReadOnlyList<CollectionGapView> NewGaps,
     int ClosingCalls,
     int ClosingSnapshots,
-    IReadOnlyList<string> ClosingSkippedForBudget);
+    IReadOnlyList<string> ClosingSkippedForBudget,
+    IReadOnlyList<string> ScoresRefused);
 
 /// <summary>What a settlement step did.</summary>
 public sealed record SettlementResult(int SelectionsSettled, int BetsSettled, int EventsMarkedUnsettleable);

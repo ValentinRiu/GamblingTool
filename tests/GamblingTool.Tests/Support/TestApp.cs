@@ -18,8 +18,10 @@ internal sealed class TestApp : IDisposable
     private readonly string _directory;
 
     public TestApp(FakeOddsApi? api = null, DateTimeOffset? now = null, string? apiKey = ApiKey,
-        int? monthlyCreditCap = null, bool closingOddsEnabled = false)
+        int? monthlyCreditCap = null, bool closingOddsEnabled = false,
+        int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold)
     {
+        _sportExclusionThreshold = sportExclusionThreshold;
         _monthlyCreditCap = monthlyCreditCap;
         _closingOddsEnabled = closingOddsEnabled;
         _directory = Path.Combine(Path.GetTempPath(), "gamblingtool-tests", Guid.NewGuid().ToString("N"));
@@ -35,6 +37,7 @@ internal sealed class TestApp : IDisposable
     public string DatabasePath => Path.Combine(_directory, "test.db");
     private readonly int? _monthlyCreditCap;
     private readonly bool _closingOddsEnabled;
+    private readonly int _sportExclusionThreshold;
 
     /// <summary>
     /// Opens a second application instance on the same database, as a restart would, optionally with another
@@ -48,6 +51,7 @@ internal sealed class TestApp : IDisposable
         HttpHandler = Api,
         MonthlyCreditCap = monthlyCreditCap ?? _monthlyCreditCap,
         ClosingOddsEnabled = _closingOddsEnabled,
+        SportExclusionThreshold = _sportExclusionThreshold,
     });
 
     /// <summary>The app after a morning pass of the standard scenario.</summary>

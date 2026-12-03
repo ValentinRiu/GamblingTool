@@ -125,7 +125,8 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
             if (!response.IsSuccessStatusCode)
             {
                 throw new OddsProviderException(
-                    $"The Odds API answered {(int)response.StatusCode} {response.ReasonPhrase} on {path}.");
+                    $"The Odds API answered {(int)response.StatusCode} {response.ReasonPhrase} on {path}.",
+                    statusCode: (int)response.StatusCode);
             }
 
             try

@@ -53,4 +53,15 @@ public sealed record ProviderBookmakerOdds(
 public sealed record ProviderOutcomePrice(string Outcome, decimal Price);
 
 /// <summary>The provider answered with an error or an unreadable response.</summary>
-public sealed class OddsProviderException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class OddsProviderException(string message, Exception? inner = null, int? statusCode = null)
+    : Exception(message, inner)
+{
+    /// <summary>HTTP status of the error answer, null when the API was unreachable or answered unreadable JSON.</summary>
+    public int? StatusCode { get; } = statusCode;
+
+    /// <summary>
+    /// The API refused this one request (unknown sport, no scores for it…), as opposed to a key, quota or
+    /// availability problem that affects every call.
+    /// </summary>
+    public bool IsRequestSpecific => StatusCode is >= 400 and < 500 and not 401 and not 403 and not 429;
+}

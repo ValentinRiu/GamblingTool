@@ -29,7 +29,11 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   coût dans la table `api_calls`.
   `ClosingOddsEnabled` (`true` par défaut) active les captures de clôture : une passe capture les cotes des événements
   qui commencent dans les 30 minutes et n'en ont pas encore, en dernier dans le budget. Une clôture manquée est
-  enregistrée comme trou de collecte ;
+  enregistrée comme trou de collecte.
+  `SportExclusionThreshold` (5 par défaut, 0 pour désactiver) règle l'exclusion automatique : un sport est exclu des
+  paris quand ses N derniers événements terminés n'ont tous obtenu aucun résultat (non réglables, 3 jours après le
+  coup d'envoi). Ses cotes et ses scores continuent d'être demandés : dès qu'un résultat revient, il est de nouveau
+  ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés ;
 - `gamblingtool.db` : la base SQLite.
 
 ## Commandes

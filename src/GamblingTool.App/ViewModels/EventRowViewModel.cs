@@ -12,9 +12,10 @@ public sealed class EventRowViewModel
     {
         Event = e;
         KickOff = ParisTime.ToParis(e.CommenceTime).ToString("ddd dd/MM HH:mm", Formats.French);
-        Sport = e.SportTitle;
+        Sport = e.SportExcluded ? $"{e.SportTitle} · exclu des paris (résultats non fournis)" : e.SportTitle;
+        IsSportExcluded = e.SportExcluded;
         Match = Formats.Match(e.HomeTeam, e.AwayTeam, e.EventId);
-        Odds = e.Odds.Select(o => new OddsCellViewModel(o, cell => onSelect(this, cell))).ToList();
+        Odds = e.Odds.Select(o => new OddsCellViewModel(o, cell => onSelect(this, cell), !e.SportExcluded)).ToList();
         OddsAge = e.OddsCapturedAt is { } captured ? Formats.OddsAge(captured, now) : "";
     }
 
@@ -23,6 +24,8 @@ public sealed class EventRowViewModel
     public string KickOff { get; }
 
     public string Sport { get; }
+
+    public bool IsSportExcluded { get; }
 
     public string Match { get; }
 
@@ -36,8 +39,9 @@ public sealed partial class OddsCellViewModel : ObservableObject
 {
     private readonly Action<OddsCellViewModel> _onSelect;
 
-    public OddsCellViewModel(OutcomeOdds odds, Action<OddsCellViewModel> onSelect)
+    public OddsCellViewModel(OutcomeOdds odds, Action<OddsCellViewModel> onSelect, bool canBet = true)
     {
+        CanBet = canBet;
         Odds = odds;
         _onSelect = onSelect;
         Label = Formats.OutcomeLabel(odds.Kind, odds.Outcome);
@@ -50,10 +54,13 @@ public sealed partial class OddsCellViewModel : ObservableObject
 
     public string Price { get; }
 
+    /// <summary>False on an excluded sport: the odds are shown but cannot be picked.</summary>
+    public bool CanBet { get; }
+
     [ObservableProperty]
     private bool _isSelected;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanBet))]
     private void Select() => _onSelect(this);
 }
 

@@ -99,7 +99,7 @@ internal sealed partial class GamblingStore
     /// Validates and records a bet in one transaction: odds are taken from the bookmaker's latest snapshot
     /// and the stake is debited from the open cycle.
     /// </summary>
-    public PlaceBetResult PlaceBet(PlaceBetRequest request, DateTimeOffset now)
+    public PlaceBetResult PlaceBet(PlaceBetRequest request, DateTimeOffset now, int exclusionThreshold)
     {
         using var connection = Open();
         using var tx = connection.BeginTransaction();
@@ -110,6 +110,8 @@ internal sealed partial class GamblingStore
             return PlaceBetResult.Rejected(BetRejectionReason.UnknownAccount, "Compte introuvable.");
         }
 
+        var excluded = ReadSportCoverage(connection, tx, exclusionThreshold).Where(c => c.IsExcluded)
+            .ToDictionary(c => c.Key, c => c.Title);
         var picks = new List<(SelectionRequest Request, long SnapshotId, decimal Price)>();
         foreach (var selection in request.Selections)
         {
@@ -122,6 +124,11 @@ internal sealed partial class GamblingStore
             {
                 return PlaceBetResult.Rejected(BetRejectionReason.EventStarted,
                     "Ce match a déjà commencé : les paris sont fermés.");
+            }
+            if (excluded.TryGetValue(eventRow.Value.SportKey, out var sportTitle))
+            {
+                return PlaceBetResult.Rejected(BetRejectionReason.SportExcluded,
+                    $"{sportTitle} est exclu des paris : ses résultats ne sont pas fournis.");
             }
 
             var odds = LatestPrice(connection, tx, selection.EventId, account.Value.Bookmaker, selection.Outcome);
@@ -169,15 +176,17 @@ internal sealed partial class GamblingStore
         return new PlaceBetResult(ReadBets(connection, "b.id = $id", ("$id", betId)).Single(), null, null);
     }
 
-    private static (DateTimeOffset CommenceTime, EventStatus Status)? ReadEventTiming(SqliteConnection connection,
+    private static (DateTimeOffset CommenceTime, EventStatus Status, string SportKey)? ReadEventTiming(SqliteConnection connection,
         SqliteTransaction tx, string eventId)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT commence_time, status FROM events WHERE id = $id;";
+        cmd.CommandText = "SELECT commence_time, status, sport_key FROM events WHERE id = $id;";
         Bind(cmd, ("$id", eventId));
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? (Iso.Parse(reader.GetString(0)), Enum.Parse<EventStatus>(reader.GetString(1))) : null;
+        return reader.Read()
+            ? (Iso.Parse(reader.GetString(0)), Enum.Parse<EventStatus>(reader.GetString(1)), reader.GetString(2))
+            : null;
     }
 
     private static (long CycleId, string Bookmaker)? ReadAccountForBet(SqliteConnection connection,

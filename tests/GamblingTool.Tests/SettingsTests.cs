@@ -15,6 +15,7 @@ public sealed class SettingsTests
             Assert.Null(defaults.ApiKey);
             Assert.Equal(500, defaults.MonthlyCreditCap);
             Assert.True(defaults.ClosingOddsEnabled);
+            Assert.Equal(5, defaults.SportExclusionThreshold);
 
             new AppSettings { ApiKey = "abc", MonthlyCreditCap = 20_000 }.Save(paths.SettingsPath);
 

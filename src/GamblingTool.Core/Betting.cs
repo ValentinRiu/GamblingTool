@@ -122,6 +122,7 @@ public enum BetRejectionReason
     UnknownEvent,
     EventStarted,
     NoOddsAtBookmaker,
+    SportExcluded,
 }
 
 /// <summary>Outcome of a bet placement: either the placed bet or why it was refused.</summary>

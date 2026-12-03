@@ -24,6 +24,12 @@ public sealed class GamblingToolOptions
 
     /// <summary>Whether passes take closing captures (odds shortly before kick-off).</summary>
     public bool ClosingOddsEnabled { get; init; }
+
+    /// <summary>
+    /// A sport is excluded from betting when its last N finished events all ended unsettleable (no result within
+    /// 3 days). 0 disables the exclusion.
+    /// </summary>
+    public int SportExclusionThreshold { get; init; } = GamblingToolApp.DefaultSportExclusionThreshold;
 }
 
 /// <summary>Running a collector pass requires an API key and none is configured.</summary>
@@ -48,6 +54,9 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>An event without result this long after kick-off becomes unsettleable (treated as cancelled).</summary>
     public static readonly TimeSpan ResultDeadline = TimeSpan.FromDays(3);
 
+    /// <summary>Default number of consecutive unsettleable events that excludes a sport from betting.</summary>
+    public const int DefaultSportExclusionThreshold = 5;
+
     /// <summary>Closing captures cover the events kicking off within this window.</summary>
     public static readonly TimeSpan ClosingWindow = TimeSpan.FromMinutes(30);
 
@@ -67,12 +76,14 @@ public sealed class GamblingToolApp : IDisposable
     private readonly int? _monthlyCreditCap;
     private readonly string _lockPath;
     private readonly bool _closingOddsEnabled;
+    private readonly int _sportExclusionThreshold;
 
     private GamblingToolApp(GamblingToolOptions options)
     {
         _time = options.TimeProvider;
         _monthlyCreditCap = options.MonthlyCreditCap;
         _closingOddsEnabled = options.ClosingOddsEnabled;
+        _sportExclusionThreshold = Math.Max(0, options.SportExclusionThreshold);
         _store = new GamblingStore(options.DatabasePath);
         _lockPath = Path.GetFullPath(options.DatabasePath) + ".collector.lock";
         _store.EnsureManualAccount(_time.GetUtcNow());
@@ -188,6 +199,7 @@ public sealed class GamblingToolApp : IDisposable
         // 2-3. Scores: sports with open bets first, then the others.
         var scoreCalls = 0;
         var scoresSkipped = new List<string>();
+        var scoreErrors = new List<string>();
         foreach (var sportKey in _store.GetSportsAwaitingResults(
                      now - ResultCheckDelay, now - ResultDeadline, now - ScoresRecheckInterval))
         {
@@ -196,8 +208,21 @@ public sealed class GamblingToolApp : IDisposable
                 scoresSkipped.Add(sportKey);
                 continue;
             }
-            var games = await CallAsync(ApiCallKind.Scores, sportKey, CreditCosts.ScoresWithDaysFrom,
-                () => provider.GetScoresAsync(sportKey, ScoresDaysFrom, cancellationToken));
+            IReadOnlyList<ProviderScore> games;
+            try
+            {
+                games = await CallAsync(ApiCallKind.Scores, sportKey, CreditCosts.ScoresWithDaysFrom,
+                    () => provider.GetScoresAsync(sportKey, ScoresDaysFrom, cancellationToken));
+            }
+            catch (OddsProviderException ex) when (ex.IsRequestSpecific)
+            {
+                // A sport without scores feed must not stop the pass: its events end unsettleable, which counts
+                // against its coverage and eventually excludes it from betting.
+                _store.LogApiCall(now, ApiCallKind.Scores, sportKey, CreditCosts.ScoresWithDaysFrom,
+                    provider.LastQuota ?? new ProviderQuota(null, null, 0));
+                scoreErrors.Add(sportKey);
+                continue;
+            }
             scoreCalls++;
             _store.SaveScores(games, now);
         }
@@ -234,7 +259,8 @@ public sealed class GamblingToolApp : IDisposable
         var credits = _store.GetCreditUsage(_monthlyCreditCap, now);
         return new CollectorPassResult(now, sportsListed, sportsWithEvents, eventsSeen, snapshots, oddsCalls,
             scoreCalls, settlement, credits.UsedToday - usedBefore, oddsSkipped, scoresSkipped, credits, window,
-            captureStarted, _store.GetCollectionGaps(lastGap), closingCalls, closingSnapshots, closingSkipped);
+            captureStarted, _store.GetCollectionGaps(lastGap), closingCalls, closingSnapshots, closingSkipped,
+            scoreErrors);
 
         bool CanAfford(int cost) => _store.GetCreditUsage(_monthlyCreditCap, now).CanAfford(cost);
 
@@ -291,7 +317,7 @@ public sealed class GamblingToolApp : IDisposable
             return PlaceBetResult.Rejected(BetRejectionReason.StakeBelowMinimum, "La mise minimale est de 1 €.");
         }
 
-        return _store.PlaceBet(request, _time.GetUtcNow());
+        return _store.PlaceBet(request, _time.GetUtcNow(), _sportExclusionThreshold);
     }
 
     /// <summary>Most selections allowed in one bet (an accumulator).</summary>
@@ -342,12 +368,30 @@ public sealed class GamblingToolApp : IDisposable
     public IReadOnlyList<BetView> GetOpenBets(long accountId) => GetBets(accountId, BetStatus.Open);
 
     /// <summary>Events that have not started yet, with the latest odds of the requested bookmaker.</summary>
-    public IReadOnlyList<UpcomingEvent> GetUpcomingEvents(UpcomingEventsQuery? query = null) =>
-        _store.GetUpcomingEvents(query ?? new UpcomingEventsQuery(), _time.GetUtcNow());
+    public IReadOnlyList<UpcomingEvent> GetUpcomingEvents(UpcomingEventsQuery? query = null)
+    {
+        var excluded = ExcludedSportKeys();
+        return _store.GetUpcomingEvents(query ?? new UpcomingEventsQuery(), _time.GetUtcNow())
+            .Select(e => excluded.Contains(e.SportKey) ? e with { SportExcluded = true } : e)
+            .ToList();
+    }
+
+    /// <summary>Result coverage of every sport with stored events, and whether it is excluded from betting.</summary>
+    public IReadOnlyList<SportCoverage> GetSportCoverage() => _store.GetSportCoverage(_sportExclusionThreshold);
+
+    private HashSet<string> ExcludedSportKeys() =>
+        GetSportCoverage().Where(c => c.IsExcluded).Select(c => c.Key).ToHashSet();
 
     /// <summary>Sports with at least one upcoming event priced by the bookmaker.</summary>
-    public IReadOnlyList<SportSummary> GetSportsWithUpcomingEvents(string bookmaker = Bookmakers.WinamaxFr) =>
-        _store.GetSportsWithUpcomingEvents(bookmaker, _time.GetUtcNow());
+    public IReadOnlyList<SportSummary> GetSportsWithUpcomingEvents(string bookmaker = Bookmakers.WinamaxFr)
+    {
+        var coverage = GetSportCoverage().ToDictionary(c => c.Key);
+        return _store.GetSportsWithUpcomingEvents(bookmaker, _time.GetUtcNow())
+            .Select(s => coverage.TryGetValue(s.Key, out var c)
+                ? s with { Coverage = c.Coverage, IsExcluded = c.IsExcluded }
+                : s)
+            .ToList();
+    }
 
     /// <summary>An event with its status and result, or null if unknown.</summary>
     public EventView? GetEvent(string eventId) => _store.GetEvent(eventId);

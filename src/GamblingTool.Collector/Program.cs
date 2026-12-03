@@ -21,6 +21,7 @@ using var app = GamblingToolApp.Create(new GamblingToolOptions
     ApiKey = settings.ApiKey,
     MonthlyCreditCap = settings.MonthlyCreditCap,
     ClosingOddsEnabled = settings.ClosingOddsEnabled,
+    SportExclusionThreshold = settings.SportExclusionThreshold,
 });
 
 try

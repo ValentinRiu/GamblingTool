@@ -24,6 +24,7 @@ public partial class App : Application
                 ApiKey = settings.ApiKey,
                 MonthlyCreditCap = settings.MonthlyCreditCap,
                 ClosingOddsEnabled = settings.ClosingOddsEnabled,
+                SportExclusionThreshold = settings.SportExclusionThreshold,
             });
 
             var viewModel = new MainWindowViewModel(core);
