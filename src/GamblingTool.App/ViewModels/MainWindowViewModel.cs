@@ -121,13 +121,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SportKey = SelectedSport?.Key,
         });
 
-        BetSlip.ClearCommand.Execute(null);
         Events.Clear();
         var now = _time.GetUtcNow();
         foreach (var e in events)
         {
             Events.Add(new EventRowViewModel(e, now, BetSlip.Select));
         }
+        BetSlip.Rebind(Events);
 
         Status = events.Count == 0
             ? "Aucun match à venir. Lancez le collecteur pour capturer les cotes du jour."

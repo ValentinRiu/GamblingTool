@@ -121,7 +121,8 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     /// <summary>
-    /// Places a bet for an account. Stakes are whole euros, at least 1 €, within the balance; the stake is
+    /// Places a bet for an account: one selection makes a single, 2 to <see cref="MaxSelections"/> selections on
+    /// distinct events make an accumulator paying stake × product of the odds. Stakes are whole euros, at least 1 €, within the balance; the stake is
     /// debited immediately and each selection's odds are frozen from the bookmaker's latest snapshot.
     /// </summary>
     public PlaceBetResult PlaceBet(PlaceBetRequest request)
@@ -133,7 +134,12 @@ public sealed class GamblingToolApp : IDisposable
         if (request.Selections.Count > MaxSelections)
         {
             return PlaceBetResult.Rejected(BetRejectionReason.TooManySelections,
-                "Les paris combinés ne sont pas encore disponibles : une seule sélection par pari.");
+                $"Un combiné compte au maximum {MaxSelections} sélections.");
+        }
+        if (request.Selections.Select(s => s.EventId).Distinct().Count() != request.Selections.Count)
+        {
+            return PlaceBetResult.Rejected(BetRejectionReason.DuplicateEvent,
+                "Un combiné ne peut pas contenir deux sélections du même match.");
         }
         if (request.Stake != decimal.Truncate(request.Stake))
         {
@@ -148,8 +154,8 @@ public sealed class GamblingToolApp : IDisposable
         return _store.PlaceBet(request, _time.GetUtcNow());
     }
 
-    /// <summary>Selections allowed in one bet. Accumulators come with ticket #6.</summary>
-    private const int MaxSelections = 1;
+    /// <summary>Most selections allowed in one bet (an accumulator).</summary>
+    public const int MaxSelections = 10;
 
     // ---- Queries ----
 

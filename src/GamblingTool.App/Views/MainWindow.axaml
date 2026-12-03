@@ -100,24 +100,42 @@
       <!-- Bet slip -->
       <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12">
         <StackPanel DataContext="{Binding BetSlip}" x:DataType="vm:BetSlipViewModel" Spacing="8">
-          <TextBlock Text="Panier" Classes="title" />
-          <TextBlock Text="Cliquez sur une cote pour l'ajouter au panier." Classes="muted"
-                     IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Panier" Classes="title" />
+            <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="muted" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Text="Cliquez sur une ou plusieurs cotes pour composer un pari simple ou un combiné."
+                     Classes="muted" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
+          <ScrollViewer MaxHeight="190" IsVisible="{Binding HasSelection}">
+            <ItemsControl ItemsSource="{Binding Picks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SlipPickViewModel">
+                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Outcome}" FontSize="12" Classes="muted" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Price}" FontSize="16" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0" />
+                    <Button Grid.Column="2" Content="✕" Command="{Binding RemoveCommand}" Padding="8,2"
+                            VerticalAlignment="Center" ToolTip.Tip="Retirer" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
           <StackPanel Spacing="8" IsVisible="{Binding HasSelection}">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Outcome}" Classes="muted" />
-              </StackPanel>
-              <TextBlock Grid.Column="1" Text="{Binding Price}" FontSize="18" FontWeight="SemiBold"
-                         VerticalAlignment="Center" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,100,*,Auto" >
+            <Grid ColumnDefinitions="Auto,100,*,Auto">
               <TextBlock Text="Mise (€)" VerticalAlignment="Center" Margin="0,0,8,0" />
               <TextBox Grid.Column="1" Text="{Binding StakeText}" HorizontalContentAlignment="Right" />
-              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0">
-                <Run Text="Gain potentiel : " /><Run Text="{Binding PotentialPayout}" FontWeight="SemiBold" />
-              </TextBlock>
+              <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock HorizontalAlignment="Right">
+                  <Run Text="Cote totale : " /><Run Text="{Binding TotalOdds}" FontWeight="SemiBold" />
+                </TextBlock>
+                <TextBlock HorizontalAlignment="Right">
+                  <Run Text="Gain potentiel : " /><Run Text="{Binding PotentialPayout}" FontWeight="SemiBold" />
+                </TextBlock>
+              </StackPanel>
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
               <Button Content="Vider" Command="{Binding ClearCommand}" />
@@ -142,12 +160,18 @@
                     <DataTemplate x:DataType="vm:OpenBetViewModel">
                       <Grid ColumnDefinitions="*,Auto" Margin="0,4">
                         <StackPanel>
-                          <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                          <TextBlock FontSize="12" Classes="muted">
-                            <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding KickOff}" />
-                          </TextBlock>
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <ItemsControl ItemsSource="{Binding Selections}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:SelectionLineViewModel">
+                                <TextBlock FontSize="12" Classes="muted" TextTrimming="CharacterEllipsis">
+                                  <Run Text="{Binding Status}" /><Run Text=" " /><Run Text="{Binding Text}" />
+                                </TextBlock>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,0">
                           <TextBlock HorizontalAlignment="Right">
                             <Run Text="{Binding Stake}" /><Run Text=" à " /><Run Text="{Binding Odds}" FontWeight="SemiBold" />
                           </TextBlock>
@@ -172,15 +196,20 @@
                     <DataTemplate x:DataType="vm:SettledBetViewModel">
                       <Grid ColumnDefinitions="*,Auto" Margin="0,4">
                         <StackPanel>
-                          <TextBlock TextTrimming="CharacterEllipsis">
-                            <Run Text="{Binding Match}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Score}" />
-                          </TextBlock>
-                          <TextBlock FontSize="12" Classes="muted">
-                            <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding Stake}" />
-                            <Run Text=" à " /><Run Text="{Binding Odds}" />
-                          </TextBlock>
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <ItemsControl ItemsSource="{Binding Selections}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:SelectionLineViewModel">
+                                <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                                  <Run Text="{Binding Status}" FontWeight="SemiBold" /><Run Text=" " />
+                                  <Run Text="{Binding Text}" Foreground="Gray" />
+                                </TextBlock>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding StakeAndOdds}" FontSize="12" Classes="muted" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,0">
                           <TextBlock Text="{Binding Result}" HorizontalAlignment="Right" FontWeight="SemiBold"
                                      Classes.won="{Binding IsWon}" Classes.lost="{Binding IsLost}"
                                      Classes.refunded="{Binding IsRefunded}" />

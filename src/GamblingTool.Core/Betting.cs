@@ -70,6 +70,7 @@ public enum BetRejectionReason
     UnknownAccount,
     NoSelection,
     TooManySelections,
+    DuplicateEvent,
     StakeNotWhole,
     StakeBelowMinimum,
     InsufficientBalance,

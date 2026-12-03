@@ -184,17 +184,6 @@ public sealed class ManualBetTests
         AssertRefused(t, result, BetRejectionReason.NoSelection, "empty slip");
     }
 
-    [Fact]
-    public async Task Accumulators_are_not_accepted_yet()
-    {
-        using var t = await TestApp.AfterMorningPassAsync();
-
-        var result = t.App.PlaceBet(new PlaceBetRequest(t.App.GetManualAccount().Id, 5,
-            [new SelectionRequest(PsgLyon, Psg), new SelectionRequest(OmLosc, "Marseille")]));
-
-        AssertRefused(t, result, BetRejectionReason.TooManySelections, "two selections");
-    }
-
     private static void AssertRefused(TestApp t, PlaceBetResult result, BetRejectionReason expected, string because)
     {
         Assert.False(result.Accepted, because);

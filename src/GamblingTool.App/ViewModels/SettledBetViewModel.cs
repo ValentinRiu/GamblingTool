@@ -2,20 +2,15 @@ using GamblingTool.Core;
 
 namespace GamblingTool.App.ViewModels;
 
-/// <summary>A settled bet: result, score and what it paid.</summary>
+/// <summary>A settled bet: result, scores and what it paid.</summary>
 public sealed class SettledBetViewModel(BetView bet)
 {
-    private SelectionView Selection => bet.Selections[0];
+    public string Title => BetTitles.Title(bet);
 
-    public string Match => Formats.Match(Selection.HomeTeam, Selection.AwayTeam, Selection.EventId);
+    public IReadOnlyList<SelectionLineViewModel> Selections { get; } =
+        bet.Selections.Select(s => new SelectionLineViewModel(s, bet.Selections.Count > 1)).ToList();
 
-    public string Outcome => Formats.OutcomeDescription(Selection.OutcomeKind, Selection.Outcome);
-
-    public string Score => Selection.HomeScore is { } h && Selection.AwayScore is { } a ? $"{h} – {a}" : "";
-
-    public string Stake => Formats.Euros(bet.Stake);
-
-    public string Odds => Formats.Odds(bet.TotalOdds);
+    public string StakeAndOdds => $"{Formats.Euros(bet.Stake)} à {Formats.Odds(bet.TotalOdds)}";
 
     public string Payout => Formats.Euros(bet.Payout ?? 0m);
 
@@ -23,17 +18,18 @@ public sealed class SettledBetViewModel(BetView bet)
     {
         BetStatus.Won => "Gagné",
         BetStatus.Lost => "Perdu",
-        BetStatus.Refunded => "Remboursé" + (Selection.VoidReason is { } r ? $" ({VoidReasonLabel(r)})" : ""),
+        BetStatus.Refunded => "Remboursé" + (RefundReason is { } r ? $" ({r})" : ""),
         _ => "En cours",
     };
+
+    private string? RefundReason =>
+        bet.Selections.Select(s => s.VoidReason).Distinct().ToList() is [{ } single] ? VoidReasonLabel(single) : null;
 
     public bool IsWon => bet.Status == BetStatus.Won;
 
     public bool IsLost => bet.Status == BetStatus.Lost;
 
     public bool IsRefunded => bet.Status == BetStatus.Refunded;
-
-    public string SettledAt => bet.SettledAt is { } at ? Formats.ParisDateTime(at) : "";
 
     private static string VoidReasonLabel(VoidReason reason) => reason switch
     {

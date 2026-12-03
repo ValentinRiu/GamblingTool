@@ -1,0 +1,6 @@
+[
+  { "id": "ev-l1-om-losc", "sport_key": "soccer_france_ligue_one", "sport_title": "Ligue 1 - France", "commence_time": "2026-12-02T17:00:00Z", "completed": true,
+    "home_team": "Marseille", "away_team": "Lille", "scores": null, "last_update": "2026-12-02T18:00:00Z" },
+  { "id": "ev-l1-psg-lyon", "sport_key": "soccer_france_ligue_one", "sport_title": "Ligue 1 - France", "commence_time": "2026-12-02T19:45:00Z", "completed": true,
+    "home_team": "Paris Saint Germain", "away_team": "Lyon", "scores": null, "last_update": "2026-12-02T20:00:00Z" }
+]
