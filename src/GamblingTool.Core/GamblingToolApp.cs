@@ -1,5 +1,6 @@
 using GamblingTool.Core.Odds;
 using GamblingTool.Core.Storage;
+using GamblingTool.Core.Strategies;
 
 namespace GamblingTool.Core;
 
@@ -30,6 +31,15 @@ public sealed class GamblingToolOptions
     /// 3 days). 0 disables the exclusion.
     /// </summary>
     public int SportExclusionThreshold { get; init; } = GamblingToolApp.DefaultSportExclusionThreshold;
+
+    /// <summary>Bookmaker of the manual account.</summary>
+    public string ManualBookmaker { get; init; } = Bookmakers.WinamaxFr;
+
+    /// <summary>Strategy instances: one account each, created on start.</summary>
+    public IReadOnlyList<StrategyInstance> Strategies { get; init; } = [];
+
+    /// <summary>The strategy classes instances can name; defaults to every strategy of the Core assembly.</summary>
+    public StrategyCatalog? StrategyCatalog { get; init; }
 }
 
 /// <summary>Running a collector pass requires an API key and none is configured.</summary>
@@ -77,6 +87,9 @@ public sealed class GamblingToolApp : IDisposable
     private readonly string _lockPath;
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
+    private readonly StrategyCatalog _catalog;
+    private readonly List<(StrategyInstance Instance, long AccountId)> _strategies = [];
+    private readonly List<string> _configurationWarnings = [];
 
     private GamblingToolApp(GamblingToolOptions options)
     {
@@ -87,6 +100,11 @@ public sealed class GamblingToolApp : IDisposable
         _store = new GamblingStore(options.DatabasePath);
         _lockPath = Path.GetFullPath(options.DatabasePath) + ".collector.lock";
         _store.EnsureManualAccount(_time.GetUtcNow());
+        _store.SetManualBookmaker(string.IsNullOrWhiteSpace(options.ManualBookmaker)
+            ? Bookmakers.WinamaxFr
+            : options.ManualBookmaker);
+        _catalog = options.StrategyCatalog ?? StrategyCatalog.CreateDefault();
+        RegisterStrategies(options.Strategies);
 
         if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
@@ -100,6 +118,41 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     public static GamblingToolApp Create(GamblingToolOptions options) => new(options);
+
+    /// <summary>
+    /// Creates (or updates) the account of each valid instance. Invalid instances are skipped and reported in
+    /// <see cref="ConfigurationWarnings"/>: an empty or duplicate name, the manual account's name, an unknown
+    /// strategy class, or a stake that is not whole euros (fixed) or not within (0, 100] (percentage).
+    /// </summary>
+    private void RegisterStrategies(IReadOnlyList<StrategyInstance> instances)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Accounts.ManualName };
+        foreach (var instance in instances)
+        {
+            string? problem =
+                string.IsNullOrWhiteSpace(instance.Name) ? "nom manquant"
+                : !names.Add(instance.Name) ? "nom déjà utilisé par un autre compte"
+                : !_catalog.Names.Contains(instance.Strategy, StringComparer.OrdinalIgnoreCase)
+                    ? $"stratégie inconnue « {instance.Strategy} » (disponibles : {string.Join(", ", _catalog.Names.Order())})"
+                : string.IsNullOrWhiteSpace(instance.Bookmaker) ? "bookmaker manquant"
+                : instance.Staking.Mode == StakingMode.Fixed &&
+                  (instance.Staking.Value < Accounts.MinimumStake || instance.Staking.Value != decimal.Truncate(instance.Staking.Value))
+                    ? "mise fixe invalide (euros entiers, 1 € minimum)"
+                : instance.Staking.Mode == StakingMode.PercentOfBalance &&
+                  (instance.Staking.Value <= 0 || instance.Staking.Value > 100)
+                    ? "pourcentage de mise invalide (entre 0 et 100)"
+                : null;
+            if (problem is not null)
+            {
+                _configurationWarnings.Add($"Stratégie « {instance.Name} » ignorée : {problem}.");
+                continue;
+            }
+            _strategies.Add((instance, _store.EnsureStrategyAccount(instance, _time.GetUtcNow())));
+        }
+    }
+
+    /// <summary>Problems found in the configuration on start (strategy instances skipped).</summary>
+    public IReadOnlyList<string> ConfigurationWarnings => _configurationWarnings;
 
     // ---- Commands ----
 
@@ -230,7 +283,10 @@ public sealed class GamblingToolApp : IDisposable
         // 4. Settlement.
         var settlement = _store.Settle(now, PostponementLimit, ResultDeadline);
 
-        // 5. Closing captures, last in the budget.
+        // 5. Strategies: dry strategy accounts refill, then each decides once on the window's morning capture.
+        var strategies = RunStrategies(window, now);
+
+        // 6. Closing captures, last in the budget.
         int closingCalls = 0, closingSnapshots = 0;
         var closingSkipped = new List<string>();
         if (_closingOddsEnabled)
@@ -260,7 +316,7 @@ public sealed class GamblingToolApp : IDisposable
         return new CollectorPassResult(now, sportsListed, sportsWithEvents, eventsSeen, snapshots, oddsCalls,
             scoreCalls, settlement, credits.UsedToday - usedBefore, oddsSkipped, scoresSkipped, credits, window,
             captureStarted, _store.GetCollectionGaps(lastGap), closingCalls, closingSnapshots, closingSkipped,
-            scoreErrors);
+            scoreErrors, strategies);
 
         bool CanAfford(int cost) => _store.GetCreditUsage(_monthlyCreditCap, now).CanAfford(cost);
 
@@ -271,6 +327,111 @@ public sealed class GamblingToolApp : IDisposable
             return result;
         }
     }
+
+    private StrategyPassResult RunStrategies(DateTimeOffset window, DateTimeOffset now)
+    {
+        if (_strategies.Count == 0)
+        {
+            return StrategyPassResult.None;
+        }
+
+        var refilled = 0;
+        foreach (var (_, accountId) in _strategies)
+        {
+            if (_store.GetAccount(accountId) is { IsDry: true } && _store.Refill(accountId, now).Accepted)
+            {
+                refilled++;
+            }
+        }
+
+        // Decide on the morning odds: wait while the window's capture has not got any odds yet (budget).
+        var (listed, captured) = _store.GetMorningCaptureProgress(window);
+        if (!_store.MorningCaptureExists(window) || (listed > 0 && captured == 0))
+        {
+            return new StrategyPassResult(refilled, 0, 0, 0, 0);
+        }
+
+        int decided = 0, placed = 0, refused = 0, failed = 0;
+        IReadOnlyList<MarketEvent>? market = null;
+        foreach (var (instance, accountId) in _strategies)
+        {
+            if (_store.HasDecided(window, accountId))
+            {
+                continue;
+            }
+            market ??= _store.GetMarketEvents(now);
+            var (p, r, f, proposals) = Decide(instance, accountId, market, window, now);
+            _store.RecordDecision(window, accountId, now, proposals, p, r, f);
+            decided++;
+            placed += p;
+            refused += r;
+            failed += f;
+        }
+        return new StrategyPassResult(refilled, decided, placed, refused, failed);
+    }
+
+    /// <summary>One decision of one instance. Never throws: failures and refusals are logged.</summary>
+    private (int Placed, int Refused, int Failed, int Proposals) Decide(StrategyInstance instance, long accountId,
+        IReadOnlyList<MarketEvent> market, DateTimeOffset window, DateTimeOffset now)
+    {
+        var account = _store.GetAccount(accountId)!;
+        IReadOnlyList<BetProposal> proposals;
+        try
+        {
+            var strategy = _catalog.Create(instance.Strategy);
+            proposals = strategy.Decide(new StrategyContext(now, market, instance.Parameters,
+                new StrategyAccountState(accountId, account.Name, account.Bookmaker, account.CycleNumber,
+                    account.Balance, account.OpenBetCount, instance.Staking.StakeFor(account.Balance))))
+                ?? [];
+        }
+        catch (Exception ex)
+        {
+            _store.LogStrategy(now, accountId, window, StrategyLogKind.Failed,
+                $"La stratégie a échoué : {ex.GetType().Name} : {ex.Message}");
+            return (0, 0, 1, 0);
+        }
+
+        int placed = 0, refused = 0;
+        foreach (var proposal in proposals)
+        {
+            PlaceBetResult result;
+            try
+            {
+                // The stake follows the balance as bets are placed (percentage staking).
+                var balance = _store.GetAccount(accountId)!.Balance;
+                var stake = proposal.Stake ?? instance.Staking.StakeFor(balance);
+                result = PlaceBet(new PlaceBetRequest(accountId, stake, proposal.Selections ?? []));
+            }
+            catch (Exception ex)
+            {
+                result = PlaceBetResult.Rejected(BetRejectionReason.NoSelection, $"Proposition illisible : {ex.Message}");
+            }
+
+            var what = DescribeProposal(proposal, market);
+            if (result.Accepted)
+            {
+                placed++;
+                _store.LogStrategy(now, accountId, window, StrategyLogKind.Placed,
+                    string.Create(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"),
+                        $"Pari placé : {what}, {result.Bet!.Stake:0} € à {result.Bet.TotalOdds:0.00}."), result.Bet.Id);
+            }
+            else
+            {
+                refused++;
+                _store.LogStrategy(now, accountId, window, StrategyLogKind.Refused,
+                    $"Proposition refusée ({result.Rejection}) : {what}. {result.Message}");
+            }
+        }
+        return (placed, refused, 0, proposals.Count);
+    }
+
+    private static string DescribeProposal(BetProposal proposal, IReadOnlyList<MarketEvent> market) =>
+        string.Join(" + ", (proposal.Selections ?? []).Select(s =>
+        {
+            var e = market.FirstOrDefault(m => m.EventId == s.EventId);
+            var match = e is null ? s.EventId : $"{e.HomeTeam} – {e.AwayTeam}";
+            return $"{match} ({s.Outcome})";
+        }));
 
     /// <summary>An exclusive lock file next to the database: one pass at a time, across processes.</summary>
     private FileStream AcquirePassLock()
@@ -333,6 +494,13 @@ public sealed class GamblingToolApp : IDisposable
 
     /// <summary>Credits used this month and today, the day's budget and what is left of it.</summary>
     public CreditUsage GetCreditUsage() => _store.GetCreditUsage(_monthlyCreditCap, _time.GetUtcNow());
+
+    /// <summary>The strategy journal (bets placed, proposals refused, failures), newest first.</summary>
+    public IReadOnlyList<StrategyLogEntry> GetStrategyLog(long? accountId = null, int limit = 200) =>
+        _store.GetStrategyLog(accountId, limit);
+
+    /// <summary>Upcoming events with every bookmaker's odds from their latest capture, as strategies see them.</summary>
+    public IReadOnlyList<MarketEvent> GetMarketEvents() => _store.GetMarketEvents(_time.GetUtcNow());
 
     /// <summary>The latest collector runs, newest first.</summary>
     public IReadOnlyList<CollectorRunView> GetCollectorRuns(int limit = 20) => _store.GetRuns(limit);

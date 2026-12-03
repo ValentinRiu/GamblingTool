@@ -1,4 +1,5 @@
 using GamblingTool.Core;
+using GamblingTool.Core.Strategies;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
@@ -19,8 +20,13 @@ internal sealed class TestApp : IDisposable
 
     public TestApp(FakeOddsApi? api = null, DateTimeOffset? now = null, string? apiKey = ApiKey,
         int? monthlyCreditCap = null, bool closingOddsEnabled = false,
-        int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold)
+        int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold,
+        IReadOnlyList<StrategyInstance>? strategies = null, StrategyCatalog? catalog = null,
+        string manualBookmaker = "winamax_fr")
     {
+        _strategies = strategies ?? [];
+        _catalog = catalog;
+        _manualBookmaker = manualBookmaker;
         _sportExclusionThreshold = sportExclusionThreshold;
         _monthlyCreditCap = monthlyCreditCap;
         _closingOddsEnabled = closingOddsEnabled;
@@ -38,6 +44,9 @@ internal sealed class TestApp : IDisposable
     private readonly int? _monthlyCreditCap;
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
+    private readonly IReadOnlyList<StrategyInstance> _strategies;
+    private readonly StrategyCatalog? _catalog;
+    private readonly string _manualBookmaker;
 
     /// <summary>
     /// Opens a second application instance on the same database, as a restart would, optionally with another
@@ -52,6 +61,9 @@ internal sealed class TestApp : IDisposable
         MonthlyCreditCap = monthlyCreditCap ?? _monthlyCreditCap,
         ClosingOddsEnabled = _closingOddsEnabled,
         SportExclusionThreshold = _sportExclusionThreshold,
+        Strategies = _strategies,
+        StrategyCatalog = _catalog,
+        ManualBookmaker = _manualBookmaker,
     });
 
     /// <summary>The app after a morning pass of the standard scenario.</summary>

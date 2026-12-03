@@ -116,7 +116,11 @@
 
       <!-- Bet slip -->
       <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12">
-        <StackPanel DataContext="{Binding BetSlip}" x:DataType="vm:BetSlipViewModel" Spacing="8">
+        <StackPanel Spacing="8">
+        <TextBlock Text="{Binding StrategyNotice}" Classes="refunded" TextWrapping="Wrap" FontSize="12"
+                   IsVisible="{Binding !IsManualAccount}" />
+        <StackPanel DataContext="{Binding BetSlip}" x:DataType="vm:BetSlipViewModel" Spacing="8"
+                    IsVisible="{Binding $parent[StackPanel].((vm:MainWindowViewModel)DataContext).IsManualAccount}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Panier" Classes="title" />
             <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="muted" VerticalAlignment="Center" />
@@ -161,6 +165,7 @@
           </StackPanel>
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding MessageIsError}"
                      IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
         </StackPanel>
       </Border>
 
@@ -248,16 +253,15 @@
       <Border Grid.Row="2" Classes="panel" Height="370">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock Classes="title" Margin="0">
-                <Run Text="Compte " /><Run Text="{Binding AccountName}" />
-              </TextBlock>
+            <StackPanel Spacing="2">
+              <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}"
+                        MinWidth="260" MaxWidth="340" ToolTip.Tip="Compte affiché : solde, paris et cotes de son bookmaker" />
               <TextBlock Classes="muted" FontSize="12">
                 <Run Text="{Binding Cycle}" /><Run Text=" · " /><Run Text="{Binding Bookmaker}" />
               </TextBlock>
             </StackPanel>
             <Button Grid.Column="1" Content="Recharger 100 €" Command="{Binding RefillCommand}"
-                    VerticalAlignment="Center" Classes="accent" />
+                    VerticalAlignment="Center" Classes="accent" IsVisible="{Binding IsManualAccount}" />
           </Grid>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,*" Margin="0,10,0,6">
             <StackPanel>
@@ -281,9 +285,9 @@
           <TextBlock DockPanel.Dock="Top" Text="{Binding RefillMessage}" FontSize="12" Classes="refunded"
                      TextWrapping="Wrap"
                      IsVisible="{Binding RefillMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock DockPanel.Dock="Top" Text="Solde du cycle en cours" Classes="muted" FontSize="12"
+          <TextBlock DockPanel.Dock="Top" Text="Gains et pertes du cycle en cours" Classes="muted" FontSize="12"
                      Margin="0,4,0,2" />
-          <c:BalanceChart Points="{Binding Curve}" Baseline="100" />
+          <c:BalanceChart Points="{Binding Curve}" />
         </DockPanel>
       </Border>
     </Grid>

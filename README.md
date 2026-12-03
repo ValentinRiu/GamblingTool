@@ -33,8 +33,45 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   `SportExclusionThreshold` (5 par défaut, 0 pour désactiver) règle l'exclusion automatique : un sport est exclu des
   paris quand ses N derniers événements terminés n'ont tous obtenu aucun résultat (non réglables, 3 jours après le
   coup d'envoi). Ses cotes et ses scores continuent d'être demandés : dès qu'un résultat revient, il est de nouveau
-  ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés ;
+  ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
+  `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel. `Strategies` : les stratégies
+  automatiques (voir ci-dessous) ;
 - `gamblingtool.db` : la base SQLite.
+
+## Stratégies automatiques
+
+Chaque instance de `Strategies` a son propre compte fictif (100 € par cycle), créé à la première passe. Juste après la
+capture du matin, chaque instance décide une fois pour la journée : ses propositions passent par les mêmes règles que
+les paris manuels (refusées si invalides, avec la raison dans le journal `strategy_log`). Un compte de stratégie à sec
+se recharge seul. Une instance mal configurée est signalée au démarrage et ignorée.
+
+```json
+{
+  "Strategies": [
+    {
+      "Name": "Outsider 3+ écart 1",
+      "Strategy": "OddsGap",
+      "Bookmaker": "winamax_fr",
+      "Staking": { "Mode": "Fixed", "Value": 2 },
+      "Parameters": { "MinOdds": 3.0, "MinGap": 1.0 }
+    }
+  ]
+}
+```
+
+- `Staking` : `Fixed` (montant en euros entiers) ou `PercentOfBalance` (pourcentage du solde, arrondi à l'euro
+  inférieur, 1 € minimum).
+- `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
+  cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`, `Sport`
+  (préfixe de clé, ex. `soccer`).
+- Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans
+  paramètre, sans état). Elle reçoit les matchs à venir avec les cotes de tous les bookmakers, ses paramètres et l'état
+  de son compte, et renvoie des simples ou des combinés. Son nom dans `Strategy` est celui de la classe, avec ou sans le
+  suffixe `Strategy`.
+
+Dans l'interface, le sélecteur de compte affiche n'importe quel compte ; seul le compte Manuel accepte des paris à la
+main. La courbe montre les gains et pertes du cycle en cours : elle part de 0 €, bouge à chaque pari réglé (gain moins
+mise) et passe en rouge sous 0, en vert au-dessus.
 
 ## Commandes
 

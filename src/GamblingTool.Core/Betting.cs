@@ -56,7 +56,8 @@ public sealed record AccountSummary(
     int OpenBetCount,
     decimal TotalDeposited,
     decimal SettledStakes,
-    decimal SettledPayouts)
+    decimal SettledPayouts,
+    string? Strategy = null)
 {
     /// <summary>Dry: less than the minimum stake left and nothing waiting for a result. Only then may it refill.</summary>
     public bool IsDry => Balance < Accounts.MinimumStake && OpenBetCount == 0;

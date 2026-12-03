@@ -25,6 +25,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<SportFilter> Sports { get; } = [AllSports];
 
+    /// <summary>Every account: the manual one first, then one per strategy instance.</summary>
+    public ObservableCollection<AccountOption> Accounts { get; } = [];
+
+    [ObservableProperty]
+    private AccountOption? _selectedAccount;
+
+    /// <summary>Manual bets and refills are only for the manual account; strategies bet and refill on their own.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefillCommand))]
+    private bool _isManualAccount = true;
+
+    [ObservableProperty]
+    private string _strategyNotice = "";
+
+    private bool _loadingAccounts;
+
+    partial void OnSelectedAccountChanged(AccountOption? value)
+    {
+        if (_loadingAccounts || value is null)
+        {
+            return;
+        }
+        BetSlip.ClearCommand.Execute(null);
+        BetSlip.Message = "";
+        Refresh();
+    }
+
     public ObservableCollection<EventRowViewModel> Events { get; } = [];
 
     public ObservableCollection<OpenBetViewModel> OpenBets { get; } = [];
@@ -76,6 +103,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefillCommand))]
     private bool _isDry;
+
+    private bool CanRefill => IsDry && IsManualAccount;
 
     [ObservableProperty]
     private string _refillMessage = "";
@@ -131,9 +160,37 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private void LoadAccounts()
+    {
+        _loadingAccounts = true;
+        try
+        {
+            var selectedId = SelectedAccount?.Id;
+            Accounts.Clear();
+            foreach (var a in _core.GetAccounts())
+            {
+                Accounts.Add(new AccountOption(a.Id, a.Kind == AccountKind.Manual
+                    ? $"{a.Name} · {a.Bookmaker}"
+                    : $"{a.Name} · {a.Strategy} · {a.Bookmaker}"));
+            }
+            SelectedAccount = Accounts.FirstOrDefault(a => a.Id == selectedId) ?? Accounts.FirstOrDefault();
+        }
+        finally
+        {
+            _loadingAccounts = false;
+        }
+    }
+
     private void LoadAccount()
     {
-        var account = _core.GetManualAccount();
+        LoadAccounts();
+        var account = (SelectedAccount is { } selected ? _core.GetAccount(selected.Id) : null)
+                      ?? _core.GetManualAccount();
+        IsManualAccount = account.Kind == AccountKind.Manual;
+        StrategyNotice = IsManualAccount
+            ? ""
+            : $"Compte de la stratégie {account.Strategy} : ses paris sont placés automatiquement après la capture " +
+              "du matin, et il se recharge seul quand il est à sec.";
         _accountId = account.Id;
         BetSlip.AccountId = account.Id;
         TotalDeposited = Formats.Euros(account.TotalDeposited);
@@ -142,11 +199,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         NetIsNegative = account.NetResult < 0;
         Roi = account.Roi is { } roi ? "ROI " + (roi > 0 ? "+" : "") + roi.ToString("0.0 %", Formats.French) : "ROI —";
         IsDry = account.IsDry;
-        RefillMessage = account.IsDry ? "Compte à sec : rechargez 100 € pour démarrer un nouveau cycle." : "";
-        Curve = _core.GetBalanceHistory(account.Id)
-            .Select(p => new ChartPoint((double)p.Balance,
-                $"{Formats.Euros(p.Balance)} · {MovementLabel(p.Kind)} {(p.Amount > 0 ? "+" : "")}{Formats.Euros(p.Amount)} · {Formats.ParisDateTime(p.At)}"))
-            .ToList();
+        RefillMessage = account.IsDry && IsManualAccount
+            ? "Compte à sec : rechargez 100 € pour démarrer un nouveau cycle."
+            : "";
         AccountName = account.Name;
         Bookmaker = account.Bookmaker;
         Balance = Formats.Euros(account.Balance);
@@ -155,7 +210,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         OpenBets.Clear();
         SettledBets.Clear();
-        foreach (var bet in _core.GetBets(account.Id))
+        var bets = _core.GetBets(account.Id);
+        Curve = ResultCurve(bets.Where(b => b.CycleNumber == account.CycleNumber));
+        foreach (var bet in bets)
         {
             if (bet.Status == BetStatus.Open)
             {
@@ -170,7 +227,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         HasNoSettledBets = SettledBets.Count == 0;
     }
 
-    [RelayCommand(CanExecute = nameof(IsDry))]
+    [RelayCommand(CanExecute = nameof(CanRefill))]
     private void Refill()
     {
         var result = _core.Refill(_accountId);
@@ -268,19 +325,35 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return text;
     }
 
+    /// <summary>
+    /// The cycle's result after each movement: balance − the cycle's 100 € deposit, so the curve starts at 0 and
+    /// goes negative on losses. Open stakes count as spent until settled.
+    /// </summary>
+    /// <summary>
+    /// Gains and losses of a cycle: 0 at its start, then one point per settled bet (payout − stake), in settlement
+    /// order. Stakes of bets still open do not move it.
+    /// </summary>
+    internal static IReadOnlyList<ChartPoint> ResultCurve(IEnumerable<BetView> cycleBets)
+    {
+        var points = new List<ChartPoint> { new(0, "0,00 € · début du cycle") };
+        var total = 0m;
+        foreach (var bet in cycleBets.Where(b => b.Status != BetStatus.Open && b.SettledAt is not null)
+                     .OrderBy(b => b.SettledAt).ThenBy(b => b.Id))
+        {
+            var result = (bet.Payout ?? 0m) - bet.Stake;
+            total += result;
+            points.Add(new ChartPoint((double)total,
+                $"{Signed(total)} · {BetTitles.Title(bet)} {Signed(result)} · {Formats.ParisDateTime(bet.SettledAt!.Value)}"));
+        }
+        return points;
+    }
+
+    internal static string Signed(decimal amount) => (amount > 0 ? "+" : "") + Formats.Euros(amount);
+
     internal static string SportLabel(SportSummary sport) =>
         $"{sport.Title} ({sport.UpcomingEventCount})"
         + (sport.Coverage is { } coverage ? $" · résultats {coverage.ToString("0 %", Formats.French)}" : "")
         + (sport.IsExcluded ? " · exclu des paris" : "");
-
-    private static string MovementLabel(BalanceMovementKind kind) => kind switch
-    {
-        BalanceMovementKind.Deposit => "dépôt",
-        BalanceMovementKind.Stake => "mise",
-        BalanceMovementKind.Winnings => "gain",
-        BalanceMovementKind.Refund => "remboursement",
-        _ => kind.ToString(),
-    };
 
     private void LoadEvents()
     {
@@ -294,7 +367,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var now = _time.GetUtcNow();
         foreach (var e in events)
         {
-            Events.Add(new EventRowViewModel(e, now, BetSlip.Select));
+            Events.Add(new EventRowViewModel(e, now, BetSlip.Select, IsManualAccount));
         }
         BetSlip.Rebind(Events);
 
@@ -302,6 +375,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ? "Aucun match à venir. Lancez une passe du collecteur pour capturer les cotes du jour."
             : $"{events.Count} match(s) à venir — cotes {Bookmaker}";
     }
+}
+
+public sealed record AccountOption(long Id, string Label)
+{
+    public override string ToString() => Label;
 }
 
 public sealed record SportFilter(string? Key, string Label)

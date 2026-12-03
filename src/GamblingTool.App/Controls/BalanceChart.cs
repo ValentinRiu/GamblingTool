@@ -10,8 +10,9 @@ namespace GamblingTool.App.Controls;
 public sealed record ChartPoint(double Value, string Label);
 
 /// <summary>
-/// Single-series step chart of a cycle's balance: one point per balance movement, evenly spaced, with a dashed
-/// reference line at the cycle deposit. Hovering shows the nearest point and its label.
+/// Single-series step chart of a cycle's result (gains and losses): one point per balance movement, evenly spaced,
+/// starting at 0. The line is green above 0, red below, grey on 0; the 0 line is dashed. Hovering shows the nearest
+/// point and its label.
 /// </summary>
 public sealed class BalanceChart : Control
 {
@@ -19,10 +20,12 @@ public sealed class BalanceChart : Control
         AvaloniaProperty.Register<BalanceChart, IReadOnlyList<ChartPoint>?>(nameof(Points));
 
     public static readonly StyledProperty<double> BaselineProperty =
-        AvaloniaProperty.Register<BalanceChart, double>(nameof(Baseline), 100);
+        AvaloniaProperty.Register<BalanceChart, double>(nameof(Baseline), 0);
 
-    // Dark-surface steps of the reference palette: series slot 1 (blue), recessive grid, text inks.
-    private static readonly IBrush LineBrush = new SolidColorBrush(Color.Parse("#338ced"));
+    // Sign colours match the won / lost texts of the window; recessive grid and text inks of the dark surface.
+    private static readonly IBrush GainBrush = new SolidColorBrush(Color.Parse("#4CC38A"));
+    private static readonly IBrush LossBrush = new SolidColorBrush(Color.Parse("#FF6B6B"));
+    private static readonly IBrush EvenBrush = new SolidColorBrush(Color.Parse("#8a8a8a"));
     private static readonly IBrush SurfaceBrush = new SolidColorBrush(Color.Parse("#191919"));
     private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#3a3a3a"));
     private static readonly IBrush MutedText = new SolidColorBrush(Color.Parse("#a0a0a0"));
@@ -93,61 +96,78 @@ public sealed class BalanceChart : Control
             return;
         }
 
-        var max = Math.Max(Baseline, points.Max(p => p.Value)) * 1.08;
-        const double min = 0;
+        var high = Math.Max(Baseline, points.Max(p => p.Value));
+        var low = Math.Min(Baseline, points.Min(p => p.Value));
+        var pad = Math.Max((high - low) * 0.08, 5);
+        var max = high + pad;
+        var min = low - pad;
         double Y(double v) => TopPad + PlotHeight * (1 - (v - min) / (max - min));
         double X(int i) => LeftAxis + (points.Count == 1 ? 0 : i * Step(points.Count));
 
-        // Recessive grid: zero line and dashed deposit reference, labelled on the axis.
-        context.DrawLine(new Pen(GridBrush, 1), new Point(LeftAxis, Y(0)), new Point(LeftAxis + PlotWidth, Y(0)));
+        // Recessive grid: dashed reference at 0 (the cycle's 100 € deposit), labelled with the extremes.
         context.DrawLine(new Pen(GridBrush, 1, new DashStyle([4, 4], 0)),
             new Point(LeftAxis, Y(Baseline)), new Point(LeftAxis + PlotWidth, Y(Baseline)));
-        DrawAxisLabel(context, 0, Y(0));
         DrawAxisLabel(context, Baseline, Y(Baseline));
-        var peak = points.Max(p => p.Value);
-        if (Y(Baseline) - Y(peak) > 16)
+        if (Y(high) < Y(Baseline) - 16)
         {
-            DrawAxisLabel(context, peak, Y(peak));
+            DrawAxisLabel(context, high, Y(high));
+        }
+        if (Y(low) > Y(Baseline) + 16)
+        {
+            DrawAxisLabel(context, low, Y(low));
         }
 
-        // Step line: the balance holds until the next movement.
-        var geometry = new StreamGeometry();
-        using (var g = geometry.Open())
+        // Step line: the result holds until the next movement. Each piece takes the colour of its side of 0;
+        // a vertical step crossing 0 is split there.
+        void Segment(Point from, Point to, double value) =>
+            context.DrawLine(new Pen(BrushFor(value), 2, lineCap: PenLineCap.Round), from, to);
+        void Vertical(double x, double from, double to)
         {
-            g.BeginFigure(new Point(X(0), Y(points[0].Value)), false);
-            for (var i = 1; i < points.Count; i++)
+            if ((from - Baseline) * (to - Baseline) < 0)
             {
-                g.LineTo(new Point(X(i), Y(points[i - 1].Value)));
-                g.LineTo(new Point(X(i), Y(points[i].Value)));
+                Segment(new Point(x, Y(from)), new Point(x, Y(Baseline)), from);
+                Segment(new Point(x, Y(Baseline)), new Point(x, Y(to)), to);
             }
-            if (points.Count == 1)
+            else
             {
-                g.LineTo(new Point(LeftAxis + PlotWidth, Y(points[0].Value)));
+                Segment(new Point(x, Y(from)), new Point(x, Y(to)), Math.Abs(from - Baseline) > Math.Abs(to - Baseline) ? from : to);
             }
-            g.EndFigure(false);
         }
-        context.DrawGeometry(null, new Pen(LineBrush, 2, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round),
-            geometry);
+
+        for (var i = 1; i < points.Count; i++)
+        {
+            Segment(new Point(X(i - 1), Y(points[i - 1].Value)), new Point(X(i), Y(points[i - 1].Value)), points[i - 1].Value);
+            Vertical(X(i), points[i - 1].Value, points[i].Value);
+        }
+        if (points.Count == 1)
+        {
+            Segment(new Point(LeftAxis, Y(points[0].Value)), new Point(LeftAxis + PlotWidth, Y(points[0].Value)),
+                points[0].Value);
+        }
 
         // End marker, and the hovered point with its tooltip.
-        DrawMarker(context, new Point(X(points.Count - 1), Y(points[^1].Value)));
+        DrawMarker(context, new Point(X(points.Count - 1), Y(points[^1].Value)), points[^1].Value);
         if (_hover is { } h && h < points.Count)
         {
             var at = new Point(X(h), Y(points[h].Value));
             context.DrawLine(new Pen(GridBrush, 1), new Point(at.X, TopPad), new Point(at.X, TopPad + PlotHeight));
-            DrawMarker(context, at);
+            DrawMarker(context, at, points[h].Value);
             DrawTooltip(context, points[h].Label, at);
         }
     }
 
-    private static void DrawMarker(DrawingContext context, Point at)
+    private IBrush BrushFor(double value) =>
+        value > Baseline + 0.004 ? GainBrush : value < Baseline - 0.004 ? LossBrush : EvenBrush;
+
+    private void DrawMarker(DrawingContext context, Point at, double value)
     {
-        context.DrawEllipse(LineBrush, new Pen(SurfaceBrush, 2), at, 4.5, 4.5);
+        context.DrawEllipse(BrushFor(value), new Pen(SurfaceBrush, 2), at, 4.5, 4.5);
     }
 
     private void DrawAxisLabel(DrawingContext context, double value, double y)
     {
-        var text = new FormattedText(value.ToString("#,##0", CultureInfo.GetCultureInfo("fr-FR")) + " €",
+        var sign = value > 0.004 ? "+" : "";
+        var text = new FormattedText(sign + value.ToString("#,##0", CultureInfo.GetCultureInfo("fr-FR")) + " €",
             CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Font, 11, MutedText);
         context.DrawText(text, new Point(LeftAxis - 6 - text.Width, y - text.Height / 2));
     }

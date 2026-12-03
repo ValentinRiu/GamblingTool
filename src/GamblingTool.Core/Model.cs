@@ -136,7 +136,8 @@ public sealed record CollectorPassResult(
     int ClosingCalls,
     int ClosingSnapshots,
     IReadOnlyList<string> ClosingSkippedForBudget,
-    IReadOnlyList<string> ScoresRefused);
+    IReadOnlyList<string> ScoresRefused,
+    StrategyPassResult Strategies);
 
 /// <summary>What a settlement step did.</summary>
 public sealed record SettlementResult(int SelectionsSettled, int BetsSettled, int EventsMarkedUnsettleable);

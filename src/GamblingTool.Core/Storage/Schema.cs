@@ -195,6 +195,35 @@ internal static class Schema
         );
         ALTER TABLE collector_runs ADD COLUMN closing_enabled INTEGER NOT NULL DEFAULT 0;
         """,
+
+        // 8: strategies. A strategy account remembers its class and settings; one decision per account and morning
+        // window; a log of what each decision did (bets placed, proposals refused, failures).
+        """
+        ALTER TABLE accounts ADD COLUMN strategy TEXT;
+        ALTER TABLE accounts ADD COLUMN settings_json TEXT;
+
+        CREATE TABLE strategy_decisions (
+            window_start TEXT NOT NULL,
+            account_id   INTEGER NOT NULL REFERENCES accounts(id),
+            decided_at   TEXT NOT NULL,
+            proposals    INTEGER NOT NULL,
+            placed       INTEGER NOT NULL,
+            refused      INTEGER NOT NULL,
+            failed       INTEGER NOT NULL,
+            PRIMARY KEY (window_start, account_id)
+        );
+
+        CREATE TABLE strategy_log (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            at           TEXT NOT NULL,
+            account_id   INTEGER NOT NULL REFERENCES accounts(id),
+            window_start TEXT,
+            kind         TEXT NOT NULL,
+            message      TEXT NOT NULL,
+            bet_id       INTEGER REFERENCES bets(id)
+        );
+        CREATE INDEX ix_strategy_log_account ON strategy_log(account_id, id);
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

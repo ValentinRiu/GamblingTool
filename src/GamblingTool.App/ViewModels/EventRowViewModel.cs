@@ -8,14 +8,15 @@ namespace GamblingTool.App.ViewModels;
 /// <summary>One line of the upcoming events list, formatted for display (Paris time, French labels).</summary>
 public sealed class EventRowViewModel
 {
-    public EventRowViewModel(UpcomingEvent e, DateTimeOffset now, Action<EventRowViewModel, OddsCellViewModel> onSelect)
+    public EventRowViewModel(UpcomingEvent e, DateTimeOffset now, Action<EventRowViewModel, OddsCellViewModel> onSelect,
+        bool accountCanBet = true)
     {
         Event = e;
         KickOff = ParisTime.ToParis(e.CommenceTime).ToString("ddd dd/MM HH:mm", Formats.French);
         Sport = e.SportExcluded ? $"{e.SportTitle} · exclu des paris (résultats non fournis)" : e.SportTitle;
         IsSportExcluded = e.SportExcluded;
         Match = Formats.Match(e.HomeTeam, e.AwayTeam, e.EventId);
-        Odds = e.Odds.Select(o => new OddsCellViewModel(o, cell => onSelect(this, cell), !e.SportExcluded)).ToList();
+        Odds = e.Odds.Select(o => new OddsCellViewModel(o, cell => onSelect(this, cell), accountCanBet && !e.SportExcluded)).ToList();
         OddsAge = e.OddsCapturedAt is { } captured ? Formats.OddsAge(captured, now) : "";
     }
 

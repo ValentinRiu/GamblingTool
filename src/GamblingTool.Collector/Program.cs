@@ -22,7 +22,14 @@ using var app = GamblingToolApp.Create(new GamblingToolOptions
     MonthlyCreditCap = settings.MonthlyCreditCap,
     ClosingOddsEnabled = settings.ClosingOddsEnabled,
     SportExclusionThreshold = settings.SportExclusionThreshold,
+    ManualBookmaker = settings.ManualBookmaker,
+    Strategies = settings.ToStrategyInstances(),
 });
+
+foreach (var warning in app.ConfigurationWarnings)
+{
+    Console.Error.WriteLine(warning);
+}
 
 try
 {
@@ -39,6 +46,12 @@ try
     if (result.ClosingCalls + result.ClosingSkippedForBudget.Count > 0)
     {
         Console.WriteLine($"Clôtures : {result.ClosingSnapshots} captures ({result.ClosingCalls} appels).");
+    }
+    if (result.Strategies is { Decided: > 0 } or { AccountsRefilled: > 0 })
+    {
+        var s = result.Strategies;
+        Console.WriteLine($"Stratégies : {s.Decided} décision(s), {s.Placed} pari(s) placé(s), {s.Refused} refusé(s), " +
+            $"{s.Failed} échec(s), {s.AccountsRefilled} recharge(s) automatique(s).");
     }
     var credits = result.Credits;
     Console.WriteLine(
