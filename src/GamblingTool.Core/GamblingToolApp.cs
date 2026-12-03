@@ -157,7 +157,20 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Most selections allowed in one bet (an accumulator).</summary>
     public const int MaxSelections = 10;
 
+    /// <summary>
+    /// Refills a dry account (balance below 1 € and no open bet): its cycle closes and a new one starts with
+    /// exactly 100 €. Refused otherwise.
+    /// </summary>
+    public RefillResult Refill(long accountId) => _store.Refill(accountId, _time.GetUtcNow());
+
     // ---- Queries ----
+
+    /// <summary>Every cycle of an account, oldest first, with its statistics.</summary>
+    public IReadOnlyList<CycleView> GetCycles(long accountId) => _store.GetCycles(accountId);
+
+    /// <summary>Balance after each movement of a cycle (the open one by default): the points of its curve.</summary>
+    public IReadOnlyList<BalancePoint> GetBalanceHistory(long accountId, int? cycleNumber = null) =>
+        _store.GetBalanceHistory(accountId, cycleNumber);
 
     /// <summary>Every account with the state of its open cycle; the manual account comes first.</summary>
     public IReadOnlyList<AccountSummary> GetAccounts() => _store.GetAccounts();

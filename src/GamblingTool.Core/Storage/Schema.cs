@@ -123,6 +123,12 @@ internal static class Schema
         ALTER TABLE selections ADD COLUMN settled_at TEXT;
         ALTER TABLE selections ADD COLUMN void_reason TEXT;
         """,
+
+        // 4: statistics frozen when a cycle closes (also computable from balance_movements).
+        """
+        ALTER TABLE cycles ADD COLUMN final_balance_cents INTEGER;
+        ALTER TABLE cycles ADD COLUMN peak_balance_cents INTEGER;
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

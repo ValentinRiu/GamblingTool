@@ -44,7 +44,7 @@ public static class Accounts
     public const decimal MinimumStake = 1m;
 }
 
-/// <summary>A fictitious account and the state of its open cycle.</summary>
+/// <summary>A fictitious account: the state of its open cycle and its totals over every cycle.</summary>
 public sealed record AccountSummary(
     long Id,
     string Name,
@@ -53,7 +53,52 @@ public sealed record AccountSummary(
     int CycleNumber,
     decimal Balance,
     decimal OpenStakes,
-    int OpenBetCount);
+    int OpenBetCount,
+    decimal TotalDeposited,
+    decimal SettledStakes,
+    decimal SettledPayouts)
+{
+    /// <summary>Dry: less than the minimum stake left and nothing waiting for a result. Only then may it refill.</summary>
+    public bool IsDry => Balance < Accounts.MinimumStake && OpenBetCount == 0;
+
+    /// <summary>Balance + open stakes − total deposited, over every cycle.</summary>
+    public decimal NetResult => Balance + OpenStakes - TotalDeposited;
+
+    /// <summary>Return on the stakes of settled bets: (payouts − stakes) / stakes; null before any settled bet.</summary>
+    public decimal? Roi => SettledStakes == 0 ? null : (SettledPayouts - SettledStakes) / SettledStakes;
+}
+
+/// <summary>One 100 € run of an account. Final balance is the current balance while the cycle is open.</summary>
+public sealed record CycleView(
+    int Number,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt,
+    decimal Deposit,
+    decimal Balance,
+    decimal Peak,
+    int BetCount)
+{
+    public bool IsOpen => EndedAt is null;
+
+    /// <summary>Balance (final once closed) minus the deposit.</summary>
+    public decimal Result => Balance - Deposit;
+}
+
+/// <summary>The balance right after one movement: the points of a cycle's curve.</summary>
+public sealed record BalancePoint(DateTimeOffset At, BalanceMovementKind Kind, decimal Amount, decimal Balance);
+
+public enum RefillRejectionReason
+{
+    UnknownAccount,
+    NotDry,
+}
+
+public sealed record RefillResult(CycleView? Cycle, RefillRejectionReason? Rejection, string? Message)
+{
+    public bool Accepted => Cycle is not null;
+
+    internal static RefillResult Rejected(RefillRejectionReason reason, string message) => new(null, reason, message);
+}
 
 /// <summary>One pick of a bet: an outcome of an event.</summary>
 public sealed record SelectionRequest(string EventId, string Outcome);

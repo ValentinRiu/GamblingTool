@@ -72,7 +72,10 @@ internal sealed partial class GamblingStore
         SELECT a.id, a.name, a.kind, a.bookmaker, c.number,
                (SELECT COALESCE(SUM(m.amount_cents), 0) FROM balance_movements m WHERE m.cycle_id = c.id),
                (SELECT COALESCE(SUM(b.stake_cents), 0) FROM bets b WHERE b.cycle_id = c.id AND b.status = 'Open'),
-               (SELECT COUNT(*) FROM bets b WHERE b.cycle_id = c.id AND b.status = 'Open')
+               (SELECT COUNT(*) FROM bets b WHERE b.cycle_id = c.id AND b.status = 'Open'),
+               (SELECT COALESCE(SUM(x.deposit_cents), 0) FROM cycles x WHERE x.account_id = a.id),
+               (SELECT COALESCE(SUM(b.stake_cents), 0) FROM bets b WHERE b.account_id = a.id AND b.status <> 'Open'),
+               (SELECT COALESCE(SUM(b.payout_cents), 0) FROM bets b WHERE b.account_id = a.id AND b.status <> 'Open')
         FROM accounts a
         JOIN cycles c ON c.account_id = a.id AND c.ended_at IS NULL
         """;
@@ -86,7 +89,8 @@ internal sealed partial class GamblingStore
             result.Add(new AccountSummary(
                 reader.GetInt64(0), reader.GetString(1), Enum.Parse<AccountKind>(reader.GetString(2)),
                 reader.GetString(3), reader.GetInt32(4), Money.FromCents(reader.GetInt64(5)),
-                Money.FromCents(reader.GetInt64(6)), reader.GetInt32(7)));
+                Money.FromCents(reader.GetInt64(6)), reader.GetInt32(7), Money.FromCents(reader.GetInt64(8)),
+                Money.FromCents(reader.GetInt64(9)), Money.FromCents(reader.GetInt64(10))));
         }
         return result;
     }

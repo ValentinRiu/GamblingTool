@@ -268,7 +268,7 @@ internal sealed partial class GamblingStore
         cmd.ExecuteNonQuery();
     }
 
-    private static object? Scalar(SqliteConnection connection, SqliteTransaction tx, string sql,
+    private static object? Scalar(SqliteConnection connection, SqliteTransaction? tx, string sql,
         params (string Name, object? Value)[] parameters)
     {
         using var cmd = connection.CreateCommand();

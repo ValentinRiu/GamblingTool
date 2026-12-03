@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GamblingTool.App.Controls;
 using GamblingTool.Core;
 
 namespace GamblingTool.App.ViewModels;
@@ -57,6 +58,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _hasNoOpenBets = true;
 
     [ObservableProperty]
+    private string _totalDeposited = "";
+
+    [ObservableProperty]
+    private string _netResult = "";
+
+    [ObservableProperty]
+    private string _roi = "";
+
+    [ObservableProperty]
+    private bool _netIsPositive;
+
+    [ObservableProperty]
+    private bool _netIsNegative;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefillCommand))]
+    private bool _isDry;
+
+    [ObservableProperty]
+    private string _refillMessage = "";
+
+    [ObservableProperty]
+    private IReadOnlyList<ChartPoint> _curve = [];
+
+    private long _accountId;
+
+    [ObservableProperty]
     private bool _hasNoSettledBets = true;
 
     partial void OnSelectedSportChanged(SportFilter? value) => LoadEvents();
@@ -89,7 +117,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void LoadAccount()
     {
         var account = _core.GetManualAccount();
+        _accountId = account.Id;
         BetSlip.AccountId = account.Id;
+        TotalDeposited = Formats.Euros(account.TotalDeposited);
+        NetResult = (account.NetResult > 0 ? "+" : "") + Formats.Euros(account.NetResult);
+        NetIsPositive = account.NetResult > 0;
+        NetIsNegative = account.NetResult < 0;
+        Roi = account.Roi is { } roi ? "ROI " + (roi > 0 ? "+" : "") + roi.ToString("0.0 %", Formats.French) : "ROI —";
+        IsDry = account.IsDry;
+        RefillMessage = account.IsDry ? "Compte à sec : rechargez 100 € pour démarrer un nouveau cycle." : "";
+        Curve = _core.GetBalanceHistory(account.Id)
+            .Select(p => new ChartPoint((double)p.Balance,
+                $"{Formats.Euros(p.Balance)} · {MovementLabel(p.Kind)} {(p.Amount > 0 ? "+" : "")}{Formats.Euros(p.Amount)} · {Formats.ParisDateTime(p.At)}"))
+            .ToList();
         AccountName = account.Name;
         Bookmaker = account.Bookmaker;
         Balance = Formats.Euros(account.Balance);
@@ -112,6 +152,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
         HasNoOpenBets = OpenBets.Count == 0;
         HasNoSettledBets = SettledBets.Count == 0;
     }
+
+    [RelayCommand(CanExecute = nameof(IsDry))]
+    private void Refill()
+    {
+        var result = _core.Refill(_accountId);
+        Refresh();
+        if (!result.Accepted)
+        {
+            RefillMessage = result.Message ?? "Recharge refusée.";
+        }
+    }
+
+    private static string MovementLabel(BalanceMovementKind kind) => kind switch
+    {
+        BalanceMovementKind.Deposit => "dépôt",
+        BalanceMovementKind.Stake => "mise",
+        BalanceMovementKind.Winnings => "gain",
+        BalanceMovementKind.Refund => "remboursement",
+        _ => kind.ToString(),
+    };
 
     private void LoadEvents()
     {
