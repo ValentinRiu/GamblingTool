@@ -22,6 +22,7 @@ public partial class App : Application
             {
                 DatabasePath = paths.DatabasePath,
                 ApiKey = settings.ApiKey,
+                MonthlyCreditCap = settings.MonthlyCreditCap,
             });
 
             var viewModel = new MainWindowViewModel(core);

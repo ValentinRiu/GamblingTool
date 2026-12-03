@@ -21,7 +21,12 @@ l'argent fictif. Spec : issue #2.
 
 Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `GAMBLINGTOOL_HOME` permet d'en changer) :
 
-- `settings.json` : `{ "ApiKey": "<votre clé The Odds API>" }` (jamais dans le dépôt) ;
+- `settings.json` : `{ "ApiKey": "<votre clé The Odds API>", "MonthlyCreditCap": 500 }` (jamais dans le dépôt).
+  `MonthlyCreditCap` est le plafond mensuel de crédits (500 par défaut, l'offre gratuite). Le collecteur ne le dépasse
+  jamais : chaque jour, il peut dépenser (plafond − crédits déjà consommés ce mois-ci avant aujourd'hui) / jours restants
+  dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
+  d'événements d'abord), scores des sports avec des paris en cours, autres scores. Chaque appel est journalisé avec son
+  coût dans la table `api_calls` ;
 - `gamblingtool.db` : la base SQLite.
 
 ## Commandes

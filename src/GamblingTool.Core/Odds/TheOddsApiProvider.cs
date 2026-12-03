@@ -18,6 +18,8 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
+    public ProviderQuota? LastQuota { get; private set; }
+
     public async Task<IReadOnlyList<ProviderSport>> GetSportsAsync(CancellationToken cancellationToken)
     {
         var sports = await GetAsync<List<SportDto>>("sports/", [], cancellationToken);
@@ -79,6 +81,18 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
             .ToList();
     }
 
+    private static ProviderQuota? ReadQuota(HttpResponseMessage response)
+    {
+        int? Header(string name) =>
+            response.Headers.TryGetValues(name, out var values) &&
+            int.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : null;
+
+        var quota = new ProviderQuota(Header("x-requests-used"), Header("x-requests-remaining"), Header("x-requests-last"));
+        return quota is { Used: null, Remaining: null, Last: null } ? null : quota;
+    }
+
     private static ProviderEvent ToProviderEvent(EventDto e) =>
         new(e.Id, e.SportKey, e.CommenceTime.ToUniversalTime(), e.HomeTeam, e.AwayTeam);
 
@@ -93,6 +107,7 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
             .Select(p => $"{p.Name}={Uri.EscapeDataString(p.Value)}");
         var relative = $"{path}?{string.Join('&', parameters)}";
 
+        LastQuota = null;
         HttpResponseMessage response;
         try
         {
@@ -106,6 +121,7 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
 
         using (response)
         {
+            LastQuota = ReadQuota(response);
             if (!response.IsSuccessStatusCode)
             {
                 throw new OddsProviderException(

@@ -11,11 +11,15 @@ public sealed class SettingsTests
         var paths = new AppPaths(directory);
         try
         {
-            Assert.Null(AppSettings.Load(paths.SettingsPath).ApiKey);
+            var defaults = AppSettings.Load(paths.SettingsPath);
+            Assert.Null(defaults.ApiKey);
+            Assert.Equal(500, defaults.MonthlyCreditCap);
 
-            new AppSettings { ApiKey = "abc" }.Save(paths.SettingsPath);
+            new AppSettings { ApiKey = "abc", MonthlyCreditCap = 20_000 }.Save(paths.SettingsPath);
 
-            Assert.Equal("abc", AppSettings.Load(paths.SettingsPath).ApiKey);
+            var loaded = AppSettings.Load(paths.SettingsPath);
+            Assert.Equal("abc", loaded.ApiKey);
+            Assert.Equal(20_000, loaded.MonthlyCreditCap);
         }
         finally
         {

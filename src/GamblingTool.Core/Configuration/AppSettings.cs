@@ -7,6 +7,9 @@ public sealed record AppSettings
 {
     public string? ApiKey { get; init; }
 
+    /// <summary>Monthly The Odds API credit cap the collector never exceeds (free plan: 500).</summary>
+    public int MonthlyCreditCap { get; init; } = CreditCosts.FreePlanMonthlyCap;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

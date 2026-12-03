@@ -112,7 +112,11 @@ public sealed record CollectorPassResult(
     int SnapshotsCaptured,
     int OddsCalls,
     int ScoreCalls,
-    SettlementResult Settlement);
+    SettlementResult Settlement,
+    int CreditsSpent,
+    IReadOnlyList<string> OddsSkippedForBudget,
+    IReadOnlyList<string> ScoresSkippedForBudget,
+    CreditUsage Credits);
 
 /// <summary>What a settlement step did.</summary>
 public sealed record SettlementResult(int SelectionsSettled, int BetsSettled, int EventsMarkedUnsettleable);

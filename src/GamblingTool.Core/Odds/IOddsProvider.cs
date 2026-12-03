@@ -6,6 +6,9 @@ namespace GamblingTool.Core.Odds;
 /// </summary>
 public interface IOddsProvider
 {
+    /// <summary>Quota reported by the last response (null before the first call or if the headers were missing).</summary>
+    ProviderQuota? LastQuota { get; }
+
     /// <summary>Lists every sport known to the provider. Free call.</summary>
     Task<IReadOnlyList<ProviderSport>> GetSportsAsync(CancellationToken cancellationToken);
 
@@ -33,6 +36,9 @@ public sealed record ProviderScore(
     DateTimeOffset? LastUpdate);
 
 public sealed record ProviderTeamScore(string Name, string Score);
+
+/// <summary>The x-requests-used, x-requests-remaining and x-requests-last headers of a response.</summary>
+public sealed record ProviderQuota(int? Used, int? Remaining, int? Last);
 
 public sealed record ProviderSport(string Key, string Group, string Title, bool Active, bool HasOutrights);
 

@@ -129,6 +129,21 @@ internal static class Schema
         ALTER TABLE cycles ADD COLUMN final_balance_cents INTEGER;
         ALTER TABLE cycles ADD COLUMN peak_balance_cents INTEGER;
         """,
+
+        // 5: every API call with its estimated and actual cost and the quota reported by the provider.
+        """
+        CREATE TABLE api_calls (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            at                 TEXT NOT NULL,
+            kind               TEXT NOT NULL,
+            sport_key          TEXT,
+            estimated_cost     INTEGER NOT NULL,
+            cost               INTEGER NOT NULL,
+            requests_used      INTEGER,
+            requests_remaining INTEGER
+        );
+        CREATE INDEX ix_api_calls_at ON api_calls(at);
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

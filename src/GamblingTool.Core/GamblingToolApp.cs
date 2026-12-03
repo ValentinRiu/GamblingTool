@@ -18,6 +18,9 @@ public sealed class GamblingToolOptions
 
     /// <summary>Base address of The Odds API; defaults to the public v4 endpoint.</summary>
     public Uri? OddsApiBaseAddress { get; init; }
+
+    /// <summary>Monthly credit cap the collector never exceeds; null means no cap.</summary>
+    public int? MonthlyCreditCap { get; init; }
 }
 
 /// <summary>Running a collector pass requires an API key and none is configured.</summary>
@@ -49,10 +52,12 @@ public sealed class GamblingToolApp : IDisposable
     private readonly TimeProvider _time;
     private readonly HttpClient? _http;
     private readonly IOddsProvider? _provider;
+    private readonly int? _monthlyCreditCap;
 
     private GamblingToolApp(GamblingToolOptions options)
     {
         _time = options.TimeProvider;
+        _monthlyCreditCap = options.MonthlyCreditCap;
         _store = new GamblingStore(options.DatabasePath);
         _store.EnsureManualAccount(_time.GetUtcNow());
 
@@ -72,52 +77,90 @@ public sealed class GamblingToolApp : IDisposable
     // ---- Commands ----
 
     /// <summary>
-    /// Runs one collector pass:
+    /// Runs one collector pass within the day's credit budget (see <see cref="CreditUsage"/>):
     /// <list type="number">
     /// <item>lists sports and the events of the next 24 hours (free calls), then captures the French bookmakers'
-    /// h2h odds for the sports that have events;</item>
+    /// h2h odds of the sports that have events, the sports with the most events first;</item>
     /// <item>fetches the scores of the sports whose events kicked off at least <see cref="ResultCheckDelay"/> ago
-    /// and still wait for a result;</item>
+    /// and still wait for a result, the sports with open bets first;</item>
     /// <item>settles selections and bets (wins, losses, cancellations, postponements, unsettleable events).</item>
     /// </list>
+    /// A paid call whose estimated cost does not fit in what is left of the day's budget is skipped.
     /// </summary>
     public async Task<CollectorPassResult> RunCollectorPassAsync(CancellationToken cancellationToken = default)
     {
         var provider = _provider ?? throw new MissingApiKeyException();
         var now = _time.GetUtcNow();
         var until = now + CaptureWindow;
+        var usedBefore = _store.GetCreditUsage(_monthlyCreditCap, now).UsedToday;
 
-        var sports = await provider.GetSportsAsync(cancellationToken);
+        // 1. Morning odds: list everything for free, then pay for the busiest sports first.
+        var sports = await CallAsync(ApiCallKind.Sports, null, CreditCosts.Free,
+            () => provider.GetSportsAsync(cancellationToken));
         _store.UpsertSports(sports);
 
-        int sportsWithEvents = 0, eventsSeen = 0, snapshots = 0, oddsCalls = 0;
+        var listed = new List<(string SportKey, IReadOnlyList<ProviderEvent> Events)>();
         foreach (var sport in sports.Where(s => s.Active && !s.HasOutrights))
         {
-            var events = await provider.GetEventsAsync(sport.Key, now, until, cancellationToken);
-            if (events.Count == 0)
+            var events = await CallAsync(ApiCallKind.Events, sport.Key, CreditCosts.Free,
+                () => provider.GetEventsAsync(sport.Key, now, until, cancellationToken));
+            if (events.Count > 0)
             {
-                continue;
+                listed.Add((sport.Key, events));
             }
+        }
 
-            sportsWithEvents++;
-            eventsSeen += events.Count;
-            var odds = await provider.GetOddsAsync(sport.Key, now, until, cancellationToken);
-            oddsCalls++;
+        int snapshots = 0, oddsCalls = 0;
+        var oddsSkipped = new List<string>();
+        foreach (var (sportKey, events) in listed
+                     .OrderByDescending(l => l.Events.Count)
+                     .ThenBy(l => l.SportKey, StringComparer.Ordinal))
+        {
+            IReadOnlyList<ProviderEventOdds> odds = [];
+            if (CanAfford(CreditCosts.Odds))
+            {
+                odds = await CallAsync(ApiCallKind.MorningOdds, sportKey, CreditCosts.Odds,
+                    () => provider.GetOddsAsync(sportKey, now, until, cancellationToken));
+                oddsCalls++;
+            }
+            else
+            {
+                oddsSkipped.Add(sportKey);
+            }
+            // Events are stored even without odds: nothing listed is lost.
             snapshots += _store.SaveEventsAndOdds(events, odds, SnapshotKind.Morning, now);
         }
 
+        // 2-3. Scores: sports with open bets first, then the others.
         var scoreCalls = 0;
+        var scoresSkipped = new List<string>();
         foreach (var sportKey in _store.GetSportsAwaitingResults(now - ResultCheckDelay, now - ResultDeadline))
         {
-            var games = await provider.GetScoresAsync(sportKey, ScoresDaysFrom, cancellationToken);
+            if (!CanAfford(CreditCosts.ScoresWithDaysFrom))
+            {
+                scoresSkipped.Add(sportKey);
+                continue;
+            }
+            var games = await CallAsync(ApiCallKind.Scores, sportKey, CreditCosts.ScoresWithDaysFrom,
+                () => provider.GetScoresAsync(sportKey, ScoresDaysFrom, cancellationToken));
             scoreCalls++;
             _store.SaveScores(games, now);
         }
 
         var settlement = _store.Settle(now, PostponementLimit, ResultDeadline);
 
-        return new CollectorPassResult(now, sports.Count, sportsWithEvents, eventsSeen, snapshots, oddsCalls,
-            scoreCalls, settlement);
+        var credits = _store.GetCreditUsage(_monthlyCreditCap, now);
+        return new CollectorPassResult(now, sports.Count, listed.Count, listed.Sum(l => l.Events.Count), snapshots,
+            oddsCalls, scoreCalls, settlement, credits.UsedToday - usedBefore, oddsSkipped, scoresSkipped, credits);
+
+        bool CanAfford(int cost) => _store.GetCreditUsage(_monthlyCreditCap, now).CanAfford(cost);
+
+        async Task<T> CallAsync<T>(ApiCallKind kind, string? sportKey, int estimatedCost, Func<Task<T>> call)
+        {
+            var result = await call();
+            _store.LogApiCall(now, kind, sportKey, estimatedCost, provider.LastQuota);
+            return result;
+        }
     }
 
     /// <summary>
@@ -164,6 +207,12 @@ public sealed class GamblingToolApp : IDisposable
     public RefillResult Refill(long accountId) => _store.Refill(accountId, _time.GetUtcNow());
 
     // ---- Queries ----
+
+    /// <summary>Credits used this month and today, the day's budget and what is left of it.</summary>
+    public CreditUsage GetCreditUsage() => _store.GetCreditUsage(_monthlyCreditCap, _time.GetUtcNow());
+
+    /// <summary>Logged API calls made at or after <paramref name="since"/>, oldest first.</summary>
+    public IReadOnlyList<ApiCallView> GetApiCalls(DateTimeOffset since) => _store.GetApiCalls(since);
 
     /// <summary>Every cycle of an account, oldest first, with its statistics.</summary>
     public IReadOnlyList<CycleView> GetCycles(long accountId) => _store.GetCycles(accountId);

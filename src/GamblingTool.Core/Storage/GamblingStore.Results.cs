@@ -10,14 +10,24 @@ internal sealed partial class GamblingStore
 {
     /// <summary>Sports that have events past <paramref name="startedBefore"/> still waiting for a result,
     /// but recent enough for the scores feed (kick-off after <paramref name="notBefore"/>).</summary>
+    /// <summary>
+    /// Sports with events kicked off in (notBefore, startedBefore] still waiting for a result, in the order their scores
+    /// should be fetched: sports with open selections first (most open selections first), then the others (most
+    /// awaiting events first).
+    /// </summary>
     public IReadOnlyList<string> GetSportsAwaitingResults(DateTimeOffset startedBefore, DateTimeOffset notBefore)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT DISTINCT sport_key FROM events
-            WHERE status = 'Upcoming' AND commence_time <= $before AND commence_time > $notBefore
-            ORDER BY sport_key;
+            SELECT e.sport_key,
+                   (SELECT COUNT(*) FROM selections s JOIN events se ON se.id = s.event_id
+                    WHERE se.sport_key = e.sport_key AND s.status = 'Open') AS open_selections,
+                   COUNT(*) AS awaiting
+            FROM events e
+            WHERE e.status = 'Upcoming' AND e.commence_time <= $before AND e.commence_time > $notBefore
+            GROUP BY e.sport_key
+            ORDER BY open_selections > 0 DESC, open_selections DESC, awaiting DESC, e.sport_key;
             """;
         Bind(cmd, ("$before", Iso.Format(startedBefore)), ("$notBefore", Iso.Format(notBefore)));
         using var reader = cmd.ExecuteReader();
