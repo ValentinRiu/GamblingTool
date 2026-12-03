@@ -229,9 +229,9 @@ public sealed class StrategyTests
             Refusal(OddsGapDefinition("Mise", 3, 0.5m, Staking.FixedAmount(2.5m))));
         Assert.Equal("Pourcentage de mise invalide : entre 0 et 100.",
             Refusal(OddsGapDefinition("Pourcent", 3, 0.5m, Staking.Percent(150))));
-        Assert.Equal("Paramètre « Écart minimal (Y) » obligatoire.",
+        Assert.Equal("Paramètre « Écart minimal » obligatoire.",
             Refusal(new StrategyDefinition("Incomplet", "OddsGap", Staking.FixedAmount(5), StrategyParameters.Of(("MinOdds", 3)))));
-        Assert.Equal("Paramètre « Cote minimale (X) » : un nombre est attendu.",
+        Assert.Equal("Paramètre « Cote minimale » : un nombre est attendu.",
             Refusal(new StrategyDefinition("Texte", "OddsGap", Staking.FixedAmount(5),
                 StrategyParameters.Of(("MinOdds", "trois"), ("MinGap", 1)))));
 

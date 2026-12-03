@@ -57,7 +57,7 @@ les mêmes règles que les paris manuels (refusées si invalides, avec la raison
 compte de stratégie à sec se recharge seul.
 
 - `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
-  cette cote dépasse `MinOdds` (X) et dépasse d'au moins `MinGap` (Y) la deuxième plus forte. Options : `MaxOdds`,
+  cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`,
   `Sport` (préfixe de clé, ex. `soccer`).
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans
   paramètre, sans état). Elle reçoit les matchs à venir avec les cotes de tous les bookmakers, ses paramètres et l'état

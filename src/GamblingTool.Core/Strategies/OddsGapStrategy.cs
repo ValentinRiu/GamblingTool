@@ -2,7 +2,7 @@ namespace GamblingTool.Core.Strategies;
 
 /// <summary>
 /// Example strategy. On each event priced by the account's bookmaker, take the outcome with the highest odds; bet on it
-/// when those odds are above <c>MinOdds</c> (X) and at least <c>MinGap</c> (Y) above the second-highest odds.
+/// when those odds are above <c>MinOdds</c> and at least <c>MinGap</c> above the second-highest odds.
 /// Optional: <c>MaxOdds</c> (upper bound) and <c>Sport</c> (sport key prefix, e.g. "soccer").
 /// </summary>
 public sealed class OddsGapStrategy : IDescribedStrategy
@@ -13,9 +13,9 @@ public sealed class OddsGapStrategy : IDescribedStrategy
 
     public IReadOnlyList<StrategyParameterInfo> ParameterInfos { get; } =
     [
-        new("MinOdds", "Cote minimale (X)", StrategyParameterKind.Number, Required: true,
+        new("MinOdds", "Cote minimale", StrategyParameterKind.Number, Required: true,
             "La plus forte cote doit être strictement supérieure."),
-        new("MinGap", "Écart minimal (Y)", StrategyParameterKind.Number, Required: true,
+        new("MinGap", "Écart minimal", StrategyParameterKind.Number, Required: true,
             "Plus forte cote − deuxième plus forte cote."),
         new("MaxOdds", "Cote maximale", StrategyParameterKind.Number, Required: false,
             "Facultatif : ignore les cotes au-dessus."),
