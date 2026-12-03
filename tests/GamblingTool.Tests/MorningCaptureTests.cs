@@ -117,7 +117,8 @@ public sealed class MorningCaptureTests
     [Fact]
     public async Task A_new_capture_never_overwrites_the_previous_one_and_the_latest_is_shown()
     {
-        using var t = new TestApp();
+        // 04:00 in Paris: the capture of the window opened the day before at 08:00, then the new window's at 08:00.
+        using var t = new TestApp(now: TestApp.Morning.AddHours(-5));
         var ct = TestContext.Current.CancellationToken;
         await t.App.RunCollectorPassAsync(ct);
 
@@ -128,14 +129,14 @@ public sealed class MorningCaptureTests
         var history = t.App.GetOddsHistory("ev-l1-psg-lyon");
         Assert.Equal(2, history.Count);
         Assert.All(history, s => Assert.Equal(SnapshotKind.Morning, s.Kind));
-        Assert.Equal([TestApp.Morning, TestApp.Morning.AddHours(5)], history.Select(s => s.CapturedAt));
+        Assert.Equal([TestApp.Morning.AddHours(-5), TestApp.Morning], history.Select(s => s.CapturedAt));
         Assert.Contains(new BookmakerPrice("winamax_fr", "h2h", "Paris Saint Germain", 1.55m), history[0].Prices);
         Assert.Contains(new BookmakerPrice("betclic_fr", "h2h", "Paris Saint Germain", 1.57m), history[0].Prices);
         Assert.Contains(new BookmakerPrice("winamax_fr", "h2h", "Paris Saint Germain", 1.5m), history[1].Prices);
 
         var psg = t.App.GetUpcomingEvents().Single(e => e.EventId == "ev-l1-psg-lyon");
         Assert.Equal(1.5m, psg.Odds.Single(o => o.Kind == OutcomeKind.Home).Price);
-        Assert.Equal(TestApp.Morning.AddHours(5), psg.OddsCapturedAt);
+        Assert.Equal(TestApp.Morning, psg.OddsCapturedAt);
         Assert.Equal(history[1].Id, psg.SnapshotId);
     }
 

@@ -91,7 +91,7 @@ public sealed class AccumulatorTests
         t.Clock.SetUtcNow(Evening);
         t.Api.AnswerFixture(LigueOneScores, "scores_soccer_france_ligue_one_om_cancelled.json");
         await t.App.RunCollectorPassAsync(TestContext.Current.CancellationToken);
-        var settled = await SettleAtAsync(t, Evening.AddMinutes(30), "scores_soccer_france_ligue_one_final.json", bet);
+        var settled = await SettleAtAsync(t, Evening.AddHours(1), "scores_soccer_france_ligue_one_final.json", bet);
 
         Assert.Equal(BetStatus.Won, settled.Status);
         Assert.Equal(15.50m, settled.Payout);

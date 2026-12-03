@@ -13,9 +13,11 @@ internal sealed partial class GamblingStore
     /// <summary>
     /// Sports with events kicked off in (notBefore, startedBefore] still waiting for a result, in the order their scores
     /// should be fetched: sports with open selections first (most open selections first), then the others (most
-    /// awaiting events first).
+    /// awaiting events first). Sports whose scores were already asked for after <paramref name="checkedAfter"/> are
+    /// left out, so that a pass run again right away pays nothing.
     /// </summary>
-    public IReadOnlyList<string> GetSportsAwaitingResults(DateTimeOffset startedBefore, DateTimeOffset notBefore)
+    public IReadOnlyList<string> GetSportsAwaitingResults(DateTimeOffset startedBefore, DateTimeOffset notBefore,
+        DateTimeOffset checkedAfter)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
@@ -26,10 +28,13 @@ internal sealed partial class GamblingStore
                    COUNT(*) AS awaiting
             FROM events e
             WHERE e.status = 'Upcoming' AND e.commence_time <= $before AND e.commence_time > $notBefore
+              AND NOT EXISTS (SELECT 1 FROM api_calls c
+                              WHERE c.kind = 'Scores' AND c.sport_key = e.sport_key AND c.at > $checkedAfter)
             GROUP BY e.sport_key
             ORDER BY open_selections > 0 DESC, open_selections DESC, awaiting DESC, e.sport_key;
             """;
-        Bind(cmd, ("$before", Iso.Format(startedBefore)), ("$notBefore", Iso.Format(notBefore)));
+        Bind(cmd, ("$before", Iso.Format(startedBefore)), ("$notBefore", Iso.Format(notBefore)),
+            ("$checkedAfter", Iso.Format(checkedAfter)));
         using var reader = cmd.ExecuteReader();
         var result = new List<string>();
         while (reader.Read())
@@ -99,6 +104,15 @@ internal sealed partial class GamblingStore
         using var tx = connection.BeginTransaction();
 
         var selectionsSettled = VoidPostponedSelections(connection, tx, now, postponementLimit);
+
+        // Events still without result at the deadline: a collection gap, then unsettleable (treated as cancelled).
+        Execute(connection, tx, """
+            INSERT INTO collection_gaps (kind, detected_at, sport_key, event_id, detail)
+            SELECT 'ScoresLost', $now, sport_key, id, 'Aucun résultat ' || $days || ' jours après le coup d''envoi.'
+            FROM events WHERE status = 'Upcoming' AND commence_time <= $deadline;
+            """,
+            ("$now", Iso.Format(now)), ("$deadline", Iso.Format(now - resultDeadline)),
+            ("$days", (int)resultDeadline.TotalDays));
 
         int unsettleable;
         using (var cmd = connection.CreateCommand())

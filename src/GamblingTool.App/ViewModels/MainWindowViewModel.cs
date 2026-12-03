@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GamblingTool.App.Controls;
 using GamblingTool.Core;
+using GamblingTool.Core.Odds;
 
 namespace GamblingTool.App.ViewModels;
 
@@ -87,12 +88,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasNoSettledBets = true;
 
+    [ObservableProperty]
+    private string _collectorStatus = "";
+
+    [ObservableProperty]
+    private bool _collectorFailed;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCollectorMessage))]
+    private string _collectorMessage = "";
+
+    public bool HasCollectorMessage => CollectorMessage.Length > 0;
+
+    [ObservableProperty]
+    private bool _collectorMessageIsError;
+
     partial void OnSelectedSportChanged(SportFilter? value) => LoadEvents();
 
     [RelayCommand]
     public void Refresh()
     {
         LoadAccount();
+        LoadCollectorStatus();
 
         var selectedKey = SelectedSport?.Key;
         Sports.Clear();
@@ -164,6 +181,88 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>Runs a collector pass now, within the day's credit budget, off the UI thread.</summary>
+    [RelayCommand]
+    private async Task RunCollectorAsync()
+    {
+        CollectorMessage = "Passe du collecteur en cours…";
+        CollectorMessageIsError = false;
+        try
+        {
+            var result = await Task.Run(() => _core.RunCollectorPassAsync());
+            CollectorMessage = DescribePass(result);
+        }
+        catch (MissingApiKeyException)
+        {
+            CollectorMessage = "Aucune clé The Odds API : renseignez « ApiKey » dans settings.json.";
+            CollectorMessageIsError = true;
+        }
+        catch (CollectorBusyException)
+        {
+            CollectorMessage = "Une passe est déjà en cours (collecteur planifié) : réessayez dans un instant.";
+            CollectorMessageIsError = true;
+        }
+        catch (OddsProviderException ex)
+        {
+            CollectorMessage = $"Échec de la passe : {ex.Message}";
+            CollectorMessageIsError = true;
+        }
+        Refresh();
+    }
+
+    internal static string DescribePass(CollectorPassResult result)
+    {
+        var parts = new List<string>
+        {
+            $"{result.SnapshotsCaptured} capture(s) de cotes",
+            $"{result.Settlement.BetsSettled} pari(s) réglé(s)",
+            $"{result.CreditsSpent} crédit(s) dépensé(s)",
+        };
+        if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count > 0)
+        {
+            parts.Add("budget du jour atteint");
+        }
+        if (result.NewGaps.Count > 0)
+        {
+            parts.Add($"{result.NewGaps.Count} trou(s) de collecte");
+        }
+        return "Passe terminée : " + string.Join(", ", parts) + ".";
+    }
+
+    private void LoadCollectorStatus()
+    {
+        var run = _core.GetLastCollectorRun();
+        CollectorFailed = run?.Outcome == CollectorRunOutcome.Failed;
+        CollectorStatus = run is null ? "Le collecteur n'a encore jamais tourné." : DescribeRun(run);
+    }
+
+    internal static string DescribeRun(CollectorRunView run)
+    {
+        var text = $"Dernière passe : {Formats.ParisDateTime(run.StartedAt)} · " + run.Outcome switch
+        {
+            CollectorRunOutcome.Succeeded => "réussie",
+            CollectorRunOutcome.Failed => "échec",
+            _ => "en cours",
+        };
+        if (run.CreditsSpent is { } spent)
+        {
+            text += $" · {spent} crédit(s) dépensé(s)";
+        }
+        if (run.CreditsLeftToday is { } left)
+        {
+            text += $" · reste {left} aujourd'hui";
+        }
+        if (run.RequestsRemaining is { } remaining)
+        {
+            text += $" · {remaining} chez The Odds API";
+        }
+        if (run.Error is { } error)
+        {
+            text += $" · {error}";
+        }
+        return text;
+    }
+
     private static string MovementLabel(BalanceMovementKind kind) => kind switch
     {
         BalanceMovementKind.Deposit => "dépôt",
@@ -190,7 +289,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         BetSlip.Rebind(Events);
 
         Status = events.Count == 0
-            ? "Aucun match à venir. Lancez le collecteur pour capturer les cotes du jour."
+            ? "Aucun match à venir. Lancez une passe du collecteur pour capturer les cotes du jour."
             : $"{events.Count} match(s) à venir — cotes {Bookmaker}";
     }
 }

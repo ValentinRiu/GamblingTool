@@ -3,7 +3,8 @@ using GamblingTool.Core.Configuration;
 using GamblingTool.Core.Odds;
 
 // GamblingTool collector: runs one pass (morning odds, scores, settlement) within the day's credit budget.
-// Exit codes: 0 success, 1 provider error, 2 missing API key.
+// It works from the recorded state: run it at any time, as often as wanted; it only does what is left to do.
+// Exit codes: 0 success, 1 provider error, 2 missing API key, 3 another pass already running.
 
 var paths = AppPaths.Default();
 var settings = AppSettings.Load(paths.SettingsPath);
@@ -29,11 +30,21 @@ try
         $"{result.SportsListed} sports listés, {result.SportsWithEvents} avec des événements, " +
         $"{result.EventsSeen} événements, {result.SnapshotsCaptured} captures de cotes, " +
         $"{result.OddsCalls} appels de cotes, {result.ScoreCalls} appels de scores.");
+    if (!result.MorningCaptureStarted)
+    {
+        Console.WriteLine("Capture du matin de cette fenêtre déjà faite : seules les cotes manquantes sont demandées.");
+    }
     var credits = result.Credits;
     Console.WriteLine(
         $"Crédits : {result.CreditsSpent} dépensés, {credits.UsedToday}/{credits.DayBudget} aujourd'hui, " +
         $"{credits.UsedThisMonth}/{credits.MonthlyCap} ce mois-ci" +
         (credits.ProviderRemaining is { } remaining ? $", {remaining} restants chez The Odds API." : "."));
+    foreach (var gap in result.NewGaps)
+    {
+        Console.WriteLine($"Trou de collecte ({gap.Kind}) : " +
+            string.Join(" · ", new[] { gap.WindowStart is { } w ? $"fenêtre du {ParisTime.ToParis(w):dd/MM/yyyy HH:mm}" : null,
+                gap.SportKey, gap.EventId, gap.Detail }.Where(p => p is not null)));
+    }
     if (result.OddsSkippedForBudget.Count + result.ScoresSkippedForBudget.Count > 0)
     {
         Console.WriteLine(
@@ -42,6 +53,11 @@ try
     }
     Console.WriteLine($"Base : {paths.DatabasePath}");
     return 0;
+}
+catch (CollectorBusyException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    return 3;
 }
 catch (OddsProviderException ex)
 {

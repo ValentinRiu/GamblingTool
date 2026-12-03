@@ -144,6 +144,45 @@ internal static class Schema
         );
         CREATE INDEX ix_api_calls_at ON api_calls(at);
         """,
+
+        // 6: collector state. One morning capture per window and its sports (captured or still to capture),
+        // every run with its outcome, and the collection gaps.
+        """
+        CREATE TABLE morning_captures (
+            window_start TEXT PRIMARY KEY,
+            started_at   TEXT NOT NULL
+        );
+
+        CREATE TABLE morning_capture_sports (
+            window_start TEXT NOT NULL REFERENCES morning_captures(window_start),
+            sport_key    TEXT NOT NULL,
+            event_count  INTEGER NOT NULL,
+            captured_at  TEXT,
+            PRIMARY KEY (window_start, sport_key)
+        );
+
+        CREATE TABLE collector_runs (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            started_at         TEXT NOT NULL,
+            finished_at        TEXT,
+            outcome            TEXT NOT NULL,
+            error              TEXT,
+            credits_spent      INTEGER,
+            credits_left_today INTEGER,
+            requests_remaining INTEGER
+        );
+
+        CREATE TABLE collection_gaps (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind         TEXT NOT NULL,
+            detected_at  TEXT NOT NULL,
+            window_start TEXT,
+            sport_key    TEXT,
+            event_id     TEXT,
+            detail       TEXT
+        );
+        CREATE INDEX ix_collection_gaps_detected ON collection_gaps(detected_at);
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

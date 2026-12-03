@@ -59,6 +59,21 @@
         <Button Content="Actualiser" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
       </StackPanel>
 
+      <!-- Collector: state of the last run and a button to run a pass now. -->
+      <Border DockPanel.Dock="Bottom" Classes="panel" Margin="0,8,0,0" Padding="10,8">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding CollectorStatus}" Classes.error="{Binding CollectorFailed}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding CollectorMessage}" Classes="muted" Classes.error="{Binding CollectorMessageIsError}"
+                       FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasCollectorMessage}" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="Lancer une passe" Command="{Binding RunCollectorCommand}"
+                  VerticalAlignment="Center" Margin="12,0,0,0"
+                  ToolTip.Tip="Capture du matin si elle manque, scores et règlements, dans la limite du budget de crédits." />
+        </Grid>
+      </Border>
+
       <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Classes="muted" Margin="0,8,0,0" />
 
       <ListBox ItemsSource="{Binding Events}">

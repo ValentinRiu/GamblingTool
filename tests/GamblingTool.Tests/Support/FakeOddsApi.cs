@@ -18,6 +18,9 @@ internal sealed class FakeOddsApi : HttpMessageHandler
 
     public int MonthlyQuota { get; set; } = 500;
 
+    /// <summary>Awaited before each request is answered (to hold a pass in flight).</summary>
+    public Func<Task>? OnRequest { get; set; }
+
     public static string Fixture(string name) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "TheOddsApi", name));
 
@@ -53,8 +56,12 @@ internal sealed class FakeOddsApi : HttpMessageHandler
 
     public static string Query(Uri uri, string name) => HttpUtility.ParseQueryString(uri.Query)[name] ?? "";
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (OnRequest is { } onRequest)
+        {
+            await onRequest();
+        }
         var uri = request.RequestUri!;
         Requests.Add(uri);
         var path = uri.AbsolutePath;
@@ -86,6 +93,6 @@ internal sealed class FakeOddsApi : HttpMessageHandler
         response.Headers.Add("x-requests-used", _used.ToString());
         response.Headers.Add("x-requests-remaining", (MonthlyQuota - _used).ToString());
         response.Headers.Add("x-requests-last", cost.ToString());
-        return Task.FromResult(response);
+        return response;
     }
 }

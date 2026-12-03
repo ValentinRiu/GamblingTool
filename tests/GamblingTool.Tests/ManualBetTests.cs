@@ -85,11 +85,13 @@ public sealed class ManualBetTests
     [Fact]
     public async Task The_odds_come_from_the_latest_capture_and_stay_frozen_afterwards()
     {
-        using var t = await TestApp.AfterMorningPassAsync();
+        // First capture at 03:00 UTC (window of the day before), the next one when the 08:00 Paris window opens.
+        using var t = new TestApp(now: TestApp.Morning.AddHours(-4));
         var ct = TestContext.Current.CancellationToken;
+        await t.App.RunCollectorPassAsync(ct);
         var manual = t.App.GetManualAccount();
 
-        t.Clock.Advance(TimeSpan.FromHours(5));
+        t.Clock.Advance(TimeSpan.FromHours(4));
         t.Api.AnswerFixture("/v4/sports/soccer_france_ligue_one/odds", "odds_soccer_france_ligue_one_later.json");
         await t.App.RunCollectorPassAsync(ct);
         var latestSnapshot = t.App.GetOddsHistory(PsgLyon)[^1].Id;
@@ -98,8 +100,9 @@ public sealed class ManualBetTests
         Assert.Equal(5.6m, bet.Selections[0].Price);
         Assert.Equal(latestSnapshot, bet.Selections[0].SnapshotId);
 
-        // A later capture with other odds does not change the bet.
-        t.Clock.Advance(TimeSpan.FromHours(1));
+        // A later capture (next window) with other odds does not change the bet.
+        t.Clock.Advance(TimeSpan.FromDays(1));
+        t.Api.Answer("/v4/sports/soccer_france_ligue_one/scores", "[]").Answer("/v4/sports/soccer_epl/scores", "[]");
         t.Api.AnswerFixture("/v4/sports/soccer_france_ligue_one/odds", "odds_soccer_france_ligue_one_morning.json");
         await t.App.RunCollectorPassAsync(ct);
 

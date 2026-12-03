@@ -104,29 +104,32 @@ public sealed class CreditBudgetTests
     }
 
     [Fact]
-    public async Task Passes_repeated_through_the_day_stop_at_the_day_budget()
+    public async Task A_sport_skipped_for_budget_is_captured_when_the_next_day_budget_allows_it_within_the_window()
     {
-        // Day budget 3; each full pass would cost 2.
-        using var t = new TestApp(monthlyCreditCap: 90);
+        // Day budget 1: only Ligue 1 the first morning.
+        using var t = new TestApp(monthlyCreditCap: 30);
 
         var first = await t.App.RunCollectorPassAsync(Ct);
         t.Clock.Advance(TimeSpan.FromMinutes(30));
         var second = await t.App.RunCollectorPassAsync(Ct);
-        t.Clock.Advance(TimeSpan.FromMinutes(30));
+
+        // 01:30 in Paris: a new UTC day (budget (30 − 1) / 29 = 1), still the window opened at 08:00.
+        t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 3, 0, 30, 0, TimeSpan.Zero));
         var third = await t.App.RunCollectorPassAsync(Ct);
 
-        Assert.Equal([2, 1, 0], new[] { first, second, third }.Select(p => p.CreditsSpent));
+        Assert.Equal([1, 0, 1], new[] { first, second, third }.Select(p => p.CreditsSpent));
+        Assert.Equal([Epl], first.OddsSkippedForBudget);
         Assert.Equal([Epl], second.OddsSkippedForBudget);
-        Assert.Equal([LigueOne, Epl], third.OddsSkippedForBudget);
-        Assert.Equal(3, t.App.GetCreditUsage().UsedToday);
-        Assert.Equal(0, t.App.GetCreditUsage().AvailableToday);
+        Assert.Empty(third.OddsSkippedForBudget);
+        Assert.Single(t.Api.RequestsTo(LigueOneOdds));
+        Assert.Single(t.Api.RequestsTo(EplOdds));
     }
 
     [Fact]
     public async Task A_whole_month_of_passes_never_exceeds_the_monthly_cap()
     {
         var api = FakeOddsApi.StandardMorning().Answer(LigueOneScores, "[]").Answer(EplScores, "[]");
-        using var t = new TestApp(api, monthlyCreditCap: 70);
+        using var t = new TestApp(api, monthlyCreditCap: 45);
 
         for (var day = 2; day <= 31; day++)
         {
@@ -141,8 +144,9 @@ public sealed class CreditBudgetTests
 
         var december = t.App.GetApiCalls(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
         Assert.Equal(december.Sum(c => c.Cost), t.App.GetCreditUsage().UsedThisMonth);
-        // The whole cap is used (what one day leaves rolls over to the next) and never exceeded.
-        Assert.Equal(70, december.Sum(c => c.Cost));
+        // A full month would need 60 credits of morning odds alone: the whole cap is used (what one day leaves rolls
+        // over to the next) and never exceeded.
+        Assert.Equal(45, december.Sum(c => c.Cost));
     }
 
     [Fact]
@@ -167,10 +171,11 @@ public sealed class CreditBudgetTests
     {
         using var t = await TestApp.AfterMorningPassAsync();
         t.Api.Answer(LigueOneScores, "[]").Answer(EplScores, "[]");
-        t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 2, 23, 0, 0, TimeSpan.Zero));
 
-        // Day budget 4, 2 already used today: the odds of both sports take what is left.
-        using var capped = t.OpenAnother(monthlyCreditCap: 120);
+        // Next morning: a new capture is due and yesterday's games await their scores.
+        // Day budget (60 − 2) / 29 = 2: the odds of both sports take it all.
+        t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 3, 7, 0, 0, TimeSpan.Zero));
+        using var capped = t.OpenAnother(monthlyCreditCap: 60);
         var pass = await capped.RunCollectorPassAsync(Ct);
 
         Assert.Equal(2, pass.OddsCalls);
