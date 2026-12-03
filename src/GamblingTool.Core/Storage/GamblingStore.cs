@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 namespace GamblingTool.Core.Storage;
 
 /// <summary>SQLite persistence. One short-lived connection per operation.</summary>
-internal sealed class GamblingStore
+internal sealed partial class GamblingStore
 {
     private readonly string _connectionString;
 

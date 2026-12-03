@@ -13,7 +13,7 @@ internal static class OutcomeOrdering
             .ThenBy(o => o.Outcome, StringComparer.Ordinal)
             .ToList();
 
-    private static OutcomeKind KindOf(string outcome, string? homeTeam, string? awayTeam) =>
+    public static OutcomeKind KindOf(string outcome, string? homeTeam, string? awayTeam) =>
         outcome == homeTeam ? OutcomeKind.Home
         : outcome == awayTeam ? OutcomeKind.Away
         : string.Equals(outcome, DrawOutcomeName, StringComparison.OrdinalIgnoreCase) ? OutcomeKind.Draw

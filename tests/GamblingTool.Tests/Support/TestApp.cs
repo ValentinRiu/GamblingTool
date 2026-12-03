@@ -23,13 +23,27 @@ internal sealed class TestApp : IDisposable
         Directory.CreateDirectory(_directory);
         Api = api ?? FakeOddsApi.StandardMorning();
         Clock = new FakeTimeProvider(now ?? Morning);
-        App = GamblingToolApp.Create(new GamblingToolOptions
-        {
-            DatabasePath = Path.Combine(_directory, "test.db"),
-            ApiKey = apiKey,
-            TimeProvider = Clock,
-            HttpHandler = Api,
-        });
+        _apiKey = apiKey;
+        App = OpenAnother();
+    }
+
+    private readonly string? _apiKey;
+
+    /// <summary>Opens a second application instance on the same database, as a restart would.</summary>
+    public GamblingToolApp OpenAnother() => GamblingToolApp.Create(new GamblingToolOptions
+    {
+        DatabasePath = Path.Combine(_directory, "test.db"),
+        ApiKey = _apiKey,
+        TimeProvider = Clock,
+        HttpHandler = Api,
+    });
+
+    /// <summary>The app after a morning pass of the standard scenario.</summary>
+    public static async Task<TestApp> AfterMorningPassAsync()
+    {
+        var t = new TestApp();
+        await t.App.RunCollectorPassAsync(TestContext.Current.CancellationToken);
+        return t;
     }
 
     public FakeOddsApi Api { get; }

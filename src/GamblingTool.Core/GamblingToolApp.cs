@@ -42,6 +42,7 @@ public sealed class GamblingToolApp : IDisposable
     {
         _time = options.TimeProvider;
         _store = new GamblingStore(options.DatabasePath);
+        _store.EnsureManualAccount(_time.GetUtcNow());
 
         if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
@@ -90,7 +91,52 @@ public sealed class GamblingToolApp : IDisposable
         return new CollectorPassResult(now, sports.Count, sportsWithEvents, eventsSeen, snapshots, oddsCalls);
     }
 
+    /// <summary>
+    /// Places a bet for an account. Stakes are whole euros, at least 1 €, within the balance; the stake is
+    /// debited immediately and each selection's odds are frozen from the bookmaker's latest snapshot.
+    /// </summary>
+    public PlaceBetResult PlaceBet(PlaceBetRequest request)
+    {
+        if (request.Selections.Count == 0)
+        {
+            return PlaceBetResult.Rejected(BetRejectionReason.NoSelection, "Le panier est vide.");
+        }
+        if (request.Selections.Count > MaxSelections)
+        {
+            return PlaceBetResult.Rejected(BetRejectionReason.TooManySelections,
+                "Les paris combinés ne sont pas encore disponibles : une seule sélection par pari.");
+        }
+        if (request.Stake != decimal.Truncate(request.Stake))
+        {
+            return PlaceBetResult.Rejected(BetRejectionReason.StakeNotWhole,
+                "La mise doit être un montant entier en euros.");
+        }
+        if (request.Stake < Accounts.MinimumStake)
+        {
+            return PlaceBetResult.Rejected(BetRejectionReason.StakeBelowMinimum, "La mise minimale est de 1 €.");
+        }
+
+        return _store.PlaceBet(request, _time.GetUtcNow());
+    }
+
+    /// <summary>Selections allowed in one bet. Accumulators come with ticket #6.</summary>
+    private const int MaxSelections = 1;
+
     // ---- Queries ----
+
+    /// <summary>Every account with the state of its open cycle; the manual account comes first.</summary>
+    public IReadOnlyList<AccountSummary> GetAccounts() => _store.GetAccounts();
+
+    public AccountSummary? GetAccount(long accountId) => _store.GetAccount(accountId);
+
+    /// <summary>The "Manuel" account, created with its first 100 € cycle on first start.</summary>
+    public AccountSummary GetManualAccount() => _store.GetAccounts().First(a => a.Kind == AccountKind.Manual);
+
+    /// <summary>Bets of an account, newest first; <paramref name="status"/> null means every bet.</summary>
+    public IReadOnlyList<BetView> GetBets(long accountId, BetStatus? status = null) => _store.GetBets(accountId, status);
+
+    /// <summary>Bets of an account still waiting for a result, newest first.</summary>
+    public IReadOnlyList<BetView> GetOpenBets(long accountId) => GetBets(accountId, BetStatus.Open);
 
     /// <summary>Events that have not started yet, with the latest odds of the requested bookmaker.</summary>
     public IReadOnlyList<UpcomingEvent> GetUpcomingEvents(UpcomingEventsQuery? query = null) =>

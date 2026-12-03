@@ -7,7 +7,38 @@
         Width="1280" Height="800"
         WindowStartupLocation="CenterScreen">
 
-  <!-- Left: upcoming events. Right column is reserved for the bet slip (top) and the balance panel (bottom). -->
+  <Window.Styles>
+    <Style Selector="Border.panel">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+    <Style Selector="Button.odds">
+      <Setter Property="MinWidth" Value="64" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.odds.selected">
+      <Setter Property="Background" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+    <Style Selector="Button.odds.selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#FF6B6B" />
+    </Style>
+  </Window.Styles>
+
+  <!-- Left: upcoming events. Right: bet slip and open bets (top), balance panel (bottom). -->
   <Grid ColumnDefinitions="3*,2*" Margin="12">
 
     <DockPanel Grid.Column="0" Margin="0,0,12,0">
@@ -18,16 +49,16 @@
         <Button Content="Actualiser" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
       </StackPanel>
 
-      <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Opacity="0.7" Margin="0,8,0,0" />
+      <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Classes="muted" Margin="0,8,0,0" />
 
       <ListBox ItemsSource="{Binding Events}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:EventRowViewModel">
             <Grid ColumnDefinitions="110,*,Auto,90">
               <TextBlock Grid.Column="0" Text="{Binding KickOff}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                 <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Sport}" FontSize="12" Opacity="0.6" />
+                <TextBlock Text="{Binding Sport}" FontSize="12" Classes="muted" />
               </StackPanel>
               <ItemsControl Grid.Column="2" ItemsSource="{Binding Odds}" VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>
@@ -37,18 +68,17 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:OddsCellViewModel">
-                    <Border CornerRadius="4" Padding="8,4" MinWidth="64"
-                            Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+                    <Button Classes="odds" Classes.selected="{Binding IsSelected}" Command="{Binding SelectCommand}">
                       <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="{Binding Label}" FontSize="11" Opacity="0.6" HorizontalAlignment="Center"
+                        <TextBlock Text="{Binding Label}" FontSize="11" Classes="muted" HorizontalAlignment="Center"
                                    MaxWidth="120" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Price}" FontWeight="SemiBold" HorizontalAlignment="Center" />
                       </StackPanel>
-                    </Border>
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Grid.Column="3" Text="{Binding OddsAge}" FontSize="11" Opacity="0.6"
+              <TextBlock Grid.Column="3" Text="{Binding OddsAge}" FontSize="11" Classes="muted"
                          VerticalAlignment="Center" HorizontalAlignment="Right" />
             </Grid>
           </DataTemplate>
@@ -56,11 +86,89 @@
       </ListBox>
     </DockPanel>
 
-    <Grid Grid.Column="1" RowDefinitions="*,*">
-      <Border Grid.Row="0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1"
-              CornerRadius="6" Margin="0,0,0,6" />
-      <Border Grid.Row="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1"
-              CornerRadius="6" Margin="0,6,0,0" />
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+
+      <!-- Bet slip -->
+      <Border Grid.Row="0" Classes="panel" Margin="0,0,0,12">
+        <StackPanel DataContext="{Binding BetSlip}" x:DataType="vm:BetSlipViewModel" Spacing="8">
+          <TextBlock Text="Panier" Classes="title" />
+          <TextBlock Text="Cliquez sur une cote pour l'ajouter au panier." Classes="muted"
+                     IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
+          <StackPanel Spacing="8" IsVisible="{Binding HasSelection}">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel>
+                <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Outcome}" Classes="muted" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding Price}" FontSize="18" FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,100,*,Auto" >
+              <TextBlock Text="Mise (€)" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <TextBox Grid.Column="1" Text="{Binding StakeText}" HorizontalContentAlignment="Right" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0">
+                <Run Text="Gain potentiel : " /><Run Text="{Binding PotentialPayout}" FontWeight="SemiBold" />
+              </TextBlock>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Content="Vider" Command="{Binding ClearCommand}" />
+              <Button Content="Parier" Command="{Binding PlaceBetCommand}" Classes="accent" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding MessageIsError}"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Open bets -->
+      <Border Grid.Row="1" Classes="panel" Margin="0,0,0,12">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Paris en cours" Classes="title" />
+          <TextBlock DockPanel.Dock="Top" Text="Aucun pari en cours." Classes="muted"
+                     IsVisible="{Binding HasNoOpenBets}" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding OpenBets}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OpenBetViewModel">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock FontSize="12" Classes="muted">
+                        <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding KickOff}" />
+                      </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                      <TextBlock HorizontalAlignment="Right">
+                        <Run Text="{Binding Stake}" /><Run Text=" à " /><Run Text="{Binding Odds}" FontWeight="SemiBold" />
+                      </TextBlock>
+                      <TextBlock FontSize="12" Classes="muted" HorizontalAlignment="Right">
+                        <Run Text="Gain potentiel " /><Run Text="{Binding PotentialPayout}" />
+                      </TextBlock>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- Balance (bottom-right quadrant; the cycle curve comes with ticket #7) -->
+      <Border Grid.Row="2" Classes="panel" MinHeight="180">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="title">
+            <Run Text="Compte " /><Run Text="{Binding AccountName}" />
+          </TextBlock>
+          <TextBlock Classes="muted">
+            <Run Text="{Binding Cycle}" /><Run Text=" · " /><Run Text="{Binding Bookmaker}" />
+          </TextBlock>
+          <TextBlock Text="Solde" Classes="muted" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding Balance}" FontSize="32" FontWeight="Bold" />
+          <TextBlock Classes="muted">
+            <Run Text="Mises en cours : " /><Run Text="{Binding OpenStakes}" />
+          </TextBlock>
+        </StackPanel>
+      </Border>
     </Grid>
   </Grid>
 </Window>

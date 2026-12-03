@@ -50,6 +50,65 @@ internal static class Schema
         );
         CREATE INDEX ix_odds_prices_bookmaker ON odds_prices(bookmaker, market);
         """,
+
+        // 2: fictitious accounts, their 100 € cycles, bets (1..n selections) and balance movements.
+        // Money is stored in integer cents.
+        """
+        CREATE TABLE accounts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL UNIQUE,
+            kind       TEXT NOT NULL,
+            bookmaker  TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE cycles (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id    INTEGER NOT NULL REFERENCES accounts(id),
+            number        INTEGER NOT NULL,
+            deposit_cents INTEGER NOT NULL,
+            started_at    TEXT NOT NULL,
+            ended_at      TEXT,
+            UNIQUE (account_id, number)
+        );
+
+        CREATE TABLE bets (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id   INTEGER NOT NULL REFERENCES accounts(id),
+            cycle_id     INTEGER NOT NULL REFERENCES cycles(id),
+            placed_at    TEXT NOT NULL,
+            stake_cents  INTEGER NOT NULL,
+            bookmaker    TEXT NOT NULL,
+            status       TEXT NOT NULL,
+            payout_cents INTEGER,
+            settled_at   TEXT
+        );
+        CREATE INDEX ix_bets_account_status ON bets(account_id, status);
+
+        CREATE TABLE selections (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            bet_id      INTEGER NOT NULL REFERENCES bets(id),
+            event_id    TEXT NOT NULL REFERENCES events(id),
+            market      TEXT NOT NULL,
+            outcome     TEXT NOT NULL,
+            price       REAL NOT NULL,
+            snapshot_id INTEGER NOT NULL REFERENCES odds_snapshots(id),
+            status      TEXT NOT NULL
+        );
+        CREATE INDEX ix_selections_bet ON selections(bet_id);
+        CREATE INDEX ix_selections_event ON selections(event_id);
+
+        CREATE TABLE balance_movements (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id   INTEGER NOT NULL REFERENCES accounts(id),
+            cycle_id     INTEGER NOT NULL REFERENCES cycles(id),
+            at           TEXT NOT NULL,
+            kind         TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            bet_id       INTEGER REFERENCES bets(id)
+        );
+        CREATE INDEX ix_balance_movements_cycle ON balance_movements(cycle_id, at);
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

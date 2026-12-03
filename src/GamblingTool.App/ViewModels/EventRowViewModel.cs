@@ -1,4 +1,6 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using GamblingTool.Core;
 
 namespace GamblingTool.App.ViewModels;
@@ -6,17 +8,17 @@ namespace GamblingTool.App.ViewModels;
 /// <summary>One line of the upcoming events list, formatted for display (Paris time, French labels).</summary>
 public sealed class EventRowViewModel
 {
-    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
-
-    public EventRowViewModel(UpcomingEvent e, DateTimeOffset now)
+    public EventRowViewModel(UpcomingEvent e, DateTimeOffset now, Action<EventRowViewModel, OddsCellViewModel> onSelect)
     {
-        var kickOff = ParisTime.ToParis(e.CommenceTime);
-        KickOff = kickOff.ToString("ddd dd/MM HH:mm", French);
+        Event = e;
+        KickOff = ParisTime.ToParis(e.CommenceTime).ToString("ddd dd/MM HH:mm", Formats.French);
         Sport = e.SportTitle;
-        Match = e.HomeTeam is not null && e.AwayTeam is not null ? $"{e.HomeTeam} – {e.AwayTeam}" : e.EventId;
-        Odds = e.Odds.Select(o => new OddsCellViewModel(LabelOf(o), o.Price.ToString("0.00", French))).ToList();
-        OddsAge = e.OddsCapturedAt is { } captured ? FormatAge(ParisTime.ToParis(captured), ParisTime.ToParis(now)) : "";
+        Match = Formats.Match(e.HomeTeam, e.AwayTeam, e.EventId);
+        Odds = e.Odds.Select(o => new OddsCellViewModel(o, cell => onSelect(this, cell))).ToList();
+        OddsAge = e.OddsCapturedAt is { } captured ? Formats.OddsAge(captured, now) : "";
     }
+
+    public UpcomingEvent Event { get; }
 
     public string KickOff { get; }
 
@@ -27,19 +29,70 @@ public sealed class EventRowViewModel
     public IReadOnlyList<OddsCellViewModel> Odds { get; }
 
     public string OddsAge { get; }
+}
 
-    private static string LabelOf(OutcomeOdds o) => o.Kind switch
+/// <summary>A clickable odds button; clicking it puts the outcome in the bet slip.</summary>
+public sealed partial class OddsCellViewModel : ObservableObject
+{
+    private readonly Action<OddsCellViewModel> _onSelect;
+
+    public OddsCellViewModel(OutcomeOdds odds, Action<OddsCellViewModel> onSelect)
+    {
+        Odds = odds;
+        _onSelect = onSelect;
+        Label = Formats.OutcomeLabel(odds.Kind, odds.Outcome);
+        Price = Formats.Odds(odds.Price);
+    }
+
+    public OutcomeOdds Odds { get; }
+
+    public string Label { get; }
+
+    public string Price { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [RelayCommand]
+    private void Select() => _onSelect(this);
+}
+
+/// <summary>French display helpers shared by the view models.</summary>
+public static class Formats
+{
+    public static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+
+    public static string Euros(decimal amount) => amount.ToString("#,##0.00", French) + " €";
+
+    public static string Odds(decimal price) => price.ToString("0.00", French);
+
+    public static string Match(string? home, string? away, string fallback) =>
+        home is not null && away is not null ? $"{home} – {away}" : fallback;
+
+    public static string OutcomeLabel(OutcomeKind kind, string outcome) => kind switch
     {
         OutcomeKind.Home => "1",
         OutcomeKind.Draw => "N",
         OutcomeKind.Away => "2",
-        _ => o.Outcome,
+        _ => outcome,
     };
 
-    private static string FormatAge(DateTimeOffset captured, DateTimeOffset now) =>
-        captured.Date == now.Date
-            ? $"cote de {captured:HH:mm}"
-            : $"cote du {captured.ToString("dd/MM HH:mm", French)}";
-}
+    /// <summary>Readable outcome: "1 · PSG", "N · Match nul", "2 · Lyon".</summary>
+    public static string OutcomeDescription(OutcomeKind kind, string outcome) => kind switch
+    {
+        OutcomeKind.Draw => "N · Match nul",
+        OutcomeKind.Other => outcome,
+        _ => $"{OutcomeLabel(kind, outcome)} · {outcome}",
+    };
 
-public sealed record OddsCellViewModel(string Label, string Price);
+    public static string ParisDateTime(DateTimeOffset time) =>
+        ParisTime.ToParis(time).ToString("ddd dd/MM HH:mm", French);
+
+    public static string OddsAge(DateTimeOffset captured, DateTimeOffset now)
+    {
+        var c = ParisTime.ToParis(captured);
+        return c.Date == ParisTime.ToParis(now).Date
+            ? $"cote de {c:HH:mm}"
+            : $"cote du {c.ToString("dd/MM HH:mm", French)}";
+    }
+}
