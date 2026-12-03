@@ -96,6 +96,8 @@ public sealed record BetView(
     BetStatus Status,
     decimal TotalOdds,
     decimal PotentialPayout,
+    decimal? Payout,
+    DateTimeOffset? SettledAt,
     IReadOnlyList<SelectionView> Selections);
 
 public sealed record SelectionView(
@@ -110,7 +112,10 @@ public sealed record SelectionView(
     OutcomeKind OutcomeKind,
     decimal Price,
     long SnapshotId,
-    SelectionStatus Status);
+    SelectionStatus Status,
+    VoidReason? VoidReason,
+    int? HomeScore,
+    int? AwayScore);
 
 internal static class Money
 {

@@ -38,6 +38,17 @@ internal sealed class FakeOddsApi : HttpMessageHandler
         .AnswerFixture("/v4/sports/soccer_epl/events", "events_soccer_epl.json")
         .AnswerFixture("/v4/sports/soccer_epl/odds", "odds_soccer_epl.json");
 
+    /// <summary>Later passes find no new event to capture (the morning events have already been stored).</summary>
+    public FakeOddsApi NoNewEvents()
+    {
+        foreach (var path in _routes.Keys.Where(p => p.EndsWith("/events", StringComparison.Ordinal) ||
+                                                     p.EndsWith("/odds", StringComparison.Ordinal)).ToList())
+        {
+            _routes[path] = (HttpStatusCode.OK, "[]");
+        }
+        return this;
+    }
+
     public IEnumerable<Uri> RequestsTo(string path) => Requests.Where(r => r.AbsolutePath == path);
 
     public static string Query(Uri uri, string name) => HttpUtility.ParseQueryString(uri.Query)[name] ?? "";
@@ -62,7 +73,9 @@ internal sealed class FakeOddsApi : HttpMessageHandler
             throw new InvalidOperationException($"Unexpected call to The Odds API: {path}");
         }
 
-        var cost = path.EndsWith("/odds", StringComparison.Ordinal) && answer.Body.Trim() != "[]" ? 1 : 0;
+        var cost = path.EndsWith("/odds", StringComparison.Ordinal) && answer.Body.Trim() != "[]" ? 1
+            : path.EndsWith("/scores", StringComparison.Ordinal) ? 2
+            : 0;
         _used += cost;
 
         var response = new HttpResponseMessage(answer.Status)

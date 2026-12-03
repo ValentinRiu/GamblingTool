@@ -33,6 +33,15 @@
     <Style Selector="Button.odds.selected /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SystemAccentColor}" />
     </Style>
+    <Style Selector="TextBlock.won">
+      <Setter Property="Foreground" Value="#4CC38A" />
+    </Style>
+    <Style Selector="TextBlock.lost">
+      <Setter Property="Foreground" Value="#FF6B6B" />
+    </Style>
+    <Style Selector="TextBlock.refunded">
+      <Setter Property="Foreground" Value="#E0B04A" />
+    </Style>
     <Style Selector="TextBlock.error">
       <Setter Property="Foreground" Value="#FF6B6B" />
     </Style>
@@ -120,37 +129,73 @@
         </StackPanel>
       </Border>
 
-      <!-- Open bets -->
-      <Border Grid.Row="1" Classes="panel" Margin="0,0,0,12">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Paris en cours" Classes="title" />
-          <TextBlock DockPanel.Dock="Top" Text="Aucun pari en cours." Classes="muted"
-                     IsVisible="{Binding HasNoOpenBets}" />
-          <ScrollViewer>
-            <ItemsControl ItemsSource="{Binding OpenBets}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:OpenBetViewModel">
-                  <Grid ColumnDefinitions="*,Auto" Margin="0,4">
-                    <StackPanel>
-                      <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock FontSize="12" Classes="muted">
-                        <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding KickOff}" />
-                      </TextBlock>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                      <TextBlock HorizontalAlignment="Right">
-                        <Run Text="{Binding Stake}" /><Run Text=" à " /><Run Text="{Binding Odds}" FontWeight="SemiBold" />
-                      </TextBlock>
-                      <TextBlock FontSize="12" Classes="muted" HorizontalAlignment="Right">
-                        <Run Text="Gain potentiel " /><Run Text="{Binding PotentialPayout}" />
-                      </TextBlock>
-                    </StackPanel>
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </DockPanel>
+      <!-- Open and settled bets -->
+      <Border Grid.Row="1" Classes="panel" Margin="0,0,0,12" Padding="4,0,4,8">
+        <TabControl>
+          <TabItem Header="Paris en cours" FontSize="16">
+            <DockPanel Margin="8,0">
+              <TextBlock DockPanel.Dock="Top" Text="Aucun pari en cours." Classes="muted"
+                         IsVisible="{Binding HasNoOpenBets}" />
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding OpenBets}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OpenBetViewModel">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock FontSize="12" Classes="muted">
+                            <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding KickOff}" />
+                          </TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                          <TextBlock HorizontalAlignment="Right">
+                            <Run Text="{Binding Stake}" /><Run Text=" à " /><Run Text="{Binding Odds}" FontWeight="SemiBold" />
+                          </TextBlock>
+                          <TextBlock FontSize="12" Classes="muted" HorizontalAlignment="Right">
+                            <Run Text="Gain potentiel " /><Run Text="{Binding PotentialPayout}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+          <TabItem Header="Paris réglés" FontSize="16">
+            <DockPanel Margin="8,0">
+              <TextBlock DockPanel.Dock="Top" Text="Aucun pari réglé." Classes="muted"
+                         IsVisible="{Binding HasNoSettledBets}" />
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding SettledBets}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SettledBetViewModel">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                        <StackPanel>
+                          <TextBlock TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding Match}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Score}" />
+                          </TextBlock>
+                          <TextBlock FontSize="12" Classes="muted">
+                            <Run Text="{Binding Outcome}" /><Run Text=" · " /><Run Text="{Binding Stake}" />
+                            <Run Text=" à " /><Run Text="{Binding Odds}" />
+                          </TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                          <TextBlock Text="{Binding Result}" HorizontalAlignment="Right" FontWeight="SemiBold"
+                                     Classes.won="{Binding IsWon}" Classes.lost="{Binding IsLost}"
+                                     Classes.refunded="{Binding IsRefunded}" />
+                          <TextBlock FontSize="12" Classes="muted" HorizontalAlignment="Right">
+                            <Run Text="Rapporte " /><Run Text="{Binding Payout}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+        </TabControl>
       </Border>
 
       <!-- Balance (bottom-right quadrant; the cycle curve comes with ticket #7) -->

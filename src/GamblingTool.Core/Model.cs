@@ -12,8 +12,42 @@ public enum SnapshotKind
 
 public enum EventStatus
 {
+    /// <summary>No result yet (not started, in play, or waiting for its score).</summary>
     Upcoming,
+
+    /// <summary>Finished with a final score.</summary>
+    Completed,
+
+    /// <summary>Reported finished without a usable score: treated as cancelled.</summary>
+    Cancelled,
+
+    /// <summary>No result obtained within 3 days of kick-off: treated as cancelled.</summary>
+    Unsettleable,
 }
+
+/// <summary>Why a selection was voided (counted at odds 1.00).</summary>
+public enum VoidReason
+{
+    Cancelled,
+    Postponed,
+    Unsettleable,
+    TieWithoutDraw,
+}
+
+/// <summary>An event with its result, if any.</summary>
+public sealed record EventView(
+    string Id,
+    string SportKey,
+    string? HomeTeam,
+    string? AwayTeam,
+    DateTimeOffset CommenceTime,
+    EventStatus Status,
+    int? HomeScore,
+    int? AwayScore,
+    IReadOnlyList<TeamScore> Scores,
+    DateTimeOffset? ResultAt);
+
+public sealed record TeamScore(string Name, string Score);
 
 /// <summary>Role of an h2h outcome relative to the event's participants.</summary>
 public enum OutcomeKind
@@ -76,4 +110,9 @@ public sealed record CollectorPassResult(
     int SportsWithEvents,
     int EventsSeen,
     int SnapshotsCaptured,
-    int OddsCalls);
+    int OddsCalls,
+    int ScoreCalls,
+    SettlementResult Settlement);
+
+/// <summary>What a settlement step did.</summary>
+public sealed record SettlementResult(int SelectionsSettled, int BetsSettled, int EventsMarkedUnsettleable);

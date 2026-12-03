@@ -109,13 +109,12 @@ internal sealed partial class GamblingStore
         var picks = new List<(SelectionRequest Request, long SnapshotId, decimal Price)>();
         foreach (var selection in request.Selections)
         {
-            var commence = Scalar(connection, tx, "SELECT commence_time FROM events WHERE id = $id;",
-                ("$id", selection.EventId)) as string;
-            if (commence is null)
+            var eventRow = ReadEventTiming(connection, tx, selection.EventId);
+            if (eventRow is null)
             {
                 return PlaceBetResult.Rejected(BetRejectionReason.UnknownEvent, "Match introuvable.");
             }
-            if (Iso.Parse(commence) <= now)
+            if (eventRow.Value.CommenceTime <= now || eventRow.Value.Status != EventStatus.Upcoming)
             {
                 return PlaceBetResult.Rejected(BetRejectionReason.EventStarted,
                     "Ce match a déjà commencé : les paris sont fermés.");
@@ -164,6 +163,17 @@ internal sealed partial class GamblingStore
         tx.Commit();
 
         return new PlaceBetResult(ReadBets(connection, "b.id = $id", ("$id", betId)).Single(), null, null);
+    }
+
+    private static (DateTimeOffset CommenceTime, EventStatus Status)? ReadEventTiming(SqliteConnection connection,
+        SqliteTransaction tx, string eventId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT commence_time, status FROM events WHERE id = $id;";
+        Bind(cmd, ("$id", eventId));
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? (Iso.Parse(reader.GetString(0)), Enum.Parse<EventStatus>(reader.GetString(1))) : null;
     }
 
     private static (long CycleId, string Bookmaker)? ReadAccountForBet(SqliteConnection connection,
@@ -221,19 +231,21 @@ internal sealed partial class GamblingStore
         cmd.CommandText = $"""
             SELECT b.id, b.account_id, c.number, b.placed_at, b.stake_cents, b.bookmaker, b.status,
                    s.id, s.event_id, sp.title, e.home_team, e.away_team, e.commence_time,
-                   s.market, s.outcome, s.price, s.snapshot_id, s.status
+                   s.market, s.outcome, s.price, s.snapshot_id, s.status,
+                   b.payout_cents, b.settled_at, s.void_reason, e.home_score, e.away_score
             FROM bets b
             JOIN cycles c ON c.id = b.cycle_id
             JOIN selections s ON s.bet_id = b.id
             JOIN events e ON e.id = s.event_id
             JOIN sports sp ON sp.key = e.sport_key
             WHERE {where}
-            ORDER BY b.placed_at DESC, b.id DESC, s.id;
+            ORDER BY COALESCE(b.settled_at, b.placed_at) DESC, b.id DESC, s.id;
             """;
         Bind(cmd, parameters);
 
         var bets = new List<(long Id, long Account, int Cycle, DateTimeOffset PlacedAt, long StakeCents,
-            string Bookmaker, BetStatus Status, List<SelectionView> Selections)>();
+            string Bookmaker, BetStatus Status, long? PayoutCents, DateTimeOffset? SettledAt,
+            List<SelectionView> Selections)>();
         using (var reader = cmd.ExecuteReader())
         {
             while (reader.Read())
@@ -242,7 +254,9 @@ internal sealed partial class GamblingStore
                 if (bets.Count == 0 || bets[^1].Id != id)
                 {
                     bets.Add((id, reader.GetInt64(1), reader.GetInt32(2), Iso.Parse(reader.GetString(3)),
-                        reader.GetInt64(4), reader.GetString(5), Enum.Parse<BetStatus>(reader.GetString(6)), []));
+                        reader.GetInt64(4), reader.GetString(5), Enum.Parse<BetStatus>(reader.GetString(6)),
+                        reader.IsDBNull(18) ? null : reader.GetInt64(18),
+                        reader.IsDBNull(19) ? null : Iso.Parse(reader.GetString(19)), []));
                 }
 
                 var home = reader.IsDBNull(10) ? null : reader.GetString(10);
@@ -252,7 +266,10 @@ internal sealed partial class GamblingStore
                     reader.GetInt64(7), reader.GetString(8), reader.GetString(9), home, away,
                     Iso.Parse(reader.GetString(12)), reader.GetString(13), outcome,
                     OutcomeOrdering.KindOf(outcome, home, away), reader.GetDecimal(15), reader.GetInt64(16),
-                    Enum.Parse<SelectionStatus>(reader.GetString(17))));
+                    Enum.Parse<SelectionStatus>(reader.GetString(17)),
+                    reader.IsDBNull(20) ? null : Enum.Parse<VoidReason>(reader.GetString(20)),
+                    reader.IsDBNull(21) ? null : reader.GetInt32(21),
+                    reader.IsDBNull(22) ? null : reader.GetInt32(22)));
             }
         }
 
@@ -260,7 +277,8 @@ internal sealed partial class GamblingStore
         {
             var totalOdds = b.Selections.Aggregate(1m, (acc, s) => acc * s.Price);
             return new BetView(b.Id, b.Account, b.Cycle, b.PlacedAt, Money.FromCents(b.StakeCents), b.Bookmaker,
-                b.Status, totalOdds, Money.FromCents(Money.PayoutCents(b.StakeCents, totalOdds)), b.Selections);
+                b.Status, totalOdds, Money.FromCents(Money.PayoutCents(b.StakeCents, totalOdds)),
+                b.PayoutCents is { } p ? Money.FromCents(p) : null, b.SettledAt, b.Selections);
         }).ToList();
     }
 }

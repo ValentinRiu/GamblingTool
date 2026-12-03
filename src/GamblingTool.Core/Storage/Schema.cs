@@ -109,6 +109,20 @@ internal static class Schema
         );
         CREATE INDEX ix_balance_movements_cycle ON balance_movements(cycle_id, at);
         """,
+
+        // 3: results. Full score as received (JSON) plus parsed home/away scores; settlement details.
+        """
+        ALTER TABLE events ADD COLUMN original_commence_time TEXT;
+        UPDATE events SET original_commence_time = commence_time;
+        ALTER TABLE events ADD COLUMN scores_json TEXT;
+        ALTER TABLE events ADD COLUMN home_score INTEGER;
+        ALTER TABLE events ADD COLUMN away_score INTEGER;
+        ALTER TABLE events ADD COLUMN result_at TEXT;
+        CREATE INDEX ix_events_status ON events(status, commence_time);
+
+        ALTER TABLE selections ADD COLUMN settled_at TEXT;
+        ALTER TABLE selections ADD COLUMN void_reason TEXT;
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

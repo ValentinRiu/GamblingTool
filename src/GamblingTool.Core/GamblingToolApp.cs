@@ -33,6 +33,18 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Morning captures cover events starting within this window.</summary>
     public static readonly TimeSpan CaptureWindow = TimeSpan.FromHours(24);
 
+    /// <summary>Scores are only asked for events that kicked off at least this long ago.</summary>
+    public static readonly TimeSpan ResultCheckDelay = TimeSpan.FromHours(2);
+
+    /// <summary>How far back the scores feed goes (The Odds API: daysFrom 1 to 3).</summary>
+    public const int ScoresDaysFrom = 3;
+
+    /// <summary>An event without result this long after kick-off becomes unsettleable (treated as cancelled).</summary>
+    public static readonly TimeSpan ResultDeadline = TimeSpan.FromDays(3);
+
+    /// <summary>Open selections on an event moved later by more than this are voided.</summary>
+    public static readonly TimeSpan PostponementLimit = TimeSpan.FromHours(48);
+
     private readonly GamblingStore _store;
     private readonly TimeProvider _time;
     private readonly HttpClient? _http;
@@ -60,8 +72,14 @@ public sealed class GamblingToolApp : IDisposable
     // ---- Commands ----
 
     /// <summary>
-    /// Runs one collector pass: lists sports and the events of the next 24 hours (free calls),
-    /// then captures the French bookmakers' h2h odds for the sports that have events.
+    /// Runs one collector pass:
+    /// <list type="number">
+    /// <item>lists sports and the events of the next 24 hours (free calls), then captures the French bookmakers'
+    /// h2h odds for the sports that have events;</item>
+    /// <item>fetches the scores of the sports whose events kicked off at least <see cref="ResultCheckDelay"/> ago
+    /// and still wait for a result;</item>
+    /// <item>settles selections and bets (wins, losses, cancellations, postponements, unsettleable events).</item>
+    /// </list>
     /// </summary>
     public async Task<CollectorPassResult> RunCollectorPassAsync(CancellationToken cancellationToken = default)
     {
@@ -88,7 +106,18 @@ public sealed class GamblingToolApp : IDisposable
             snapshots += _store.SaveEventsAndOdds(events, odds, SnapshotKind.Morning, now);
         }
 
-        return new CollectorPassResult(now, sports.Count, sportsWithEvents, eventsSeen, snapshots, oddsCalls);
+        var scoreCalls = 0;
+        foreach (var sportKey in _store.GetSportsAwaitingResults(now - ResultCheckDelay, now - ResultDeadline))
+        {
+            var games = await provider.GetScoresAsync(sportKey, ScoresDaysFrom, cancellationToken);
+            scoreCalls++;
+            _store.SaveScores(games, now);
+        }
+
+        var settlement = _store.Settle(now, PostponementLimit, ResultDeadline);
+
+        return new CollectorPassResult(now, sports.Count, sportsWithEvents, eventsSeen, snapshots, oddsCalls,
+            scoreCalls, settlement);
     }
 
     /// <summary>
@@ -145,6 +174,9 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Sports with at least one upcoming event priced by the bookmaker.</summary>
     public IReadOnlyList<SportSummary> GetSportsWithUpcomingEvents(string bookmaker = Bookmakers.WinamaxFr) =>
         _store.GetSportsWithUpcomingEvents(bookmaker, _time.GetUtcNow());
+
+    /// <summary>An event with its status and result, or null if unknown.</summary>
+    public EventView? GetEvent(string eventId) => _store.GetEvent(eventId);
 
     /// <summary>Every stored snapshot of an event, oldest first, all bookmakers.</summary>
     public IReadOnlyList<OddsSnapshot> GetOddsHistory(string eventId) => _store.GetOddsHistory(eventId);

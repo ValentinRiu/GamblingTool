@@ -27,6 +27,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<OpenBetViewModel> OpenBets { get; } = [];
 
+    public ObservableCollection<SettledBetViewModel> SettledBets { get; } = [];
+
+    /// <summary>How many settled bets the history shows (newest first).</summary>
+    public const int SettledBetsShown = 50;
+
     [ObservableProperty]
     private SportFilter? _selectedSport = AllSports;
 
@@ -50,6 +55,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _hasNoOpenBets = true;
+
+    [ObservableProperty]
+    private bool _hasNoSettledBets = true;
 
     partial void OnSelectedSportChanged(SportFilter? value) => LoadEvents();
 
@@ -89,11 +97,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Cycle = $"Cycle n° {account.CycleNumber}";
 
         OpenBets.Clear();
-        foreach (var bet in _core.GetOpenBets(account.Id))
+        SettledBets.Clear();
+        foreach (var bet in _core.GetBets(account.Id))
         {
-            OpenBets.Add(new OpenBetViewModel(bet));
+            if (bet.Status == BetStatus.Open)
+            {
+                OpenBets.Add(new OpenBetViewModel(bet));
+            }
+            else if (SettledBets.Count < SettledBetsShown)
+            {
+                SettledBets.Add(new SettledBetViewModel(bet));
+            }
         }
         HasNoOpenBets = OpenBets.Count == 0;
+        HasNoSettledBets = SettledBets.Count == 0;
     }
 
     private void LoadEvents()

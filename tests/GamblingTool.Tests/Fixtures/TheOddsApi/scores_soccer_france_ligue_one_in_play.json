@@ -1,0 +1,4 @@
+[
+  { "id": "ev-l1-om-losc", "sport_key": "soccer_france_ligue_one", "sport_title": "Ligue 1 - France", "commence_time": "2026-12-02T17:00:00Z", "completed": false,
+    "home_team": "Marseille", "away_team": "Lille", "scores": [ { "name": "Marseille", "score": "1" }, { "name": "Lille", "score": "0" } ], "last_update": "2026-12-02T18:20:00Z" }
+]

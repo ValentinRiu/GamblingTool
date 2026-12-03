@@ -16,7 +16,23 @@ public interface IOddsProvider
     /// <summary>Gets the h2h odds of the French bookmakers for the events of a sport starting within [from, to].</summary>
     Task<IReadOnlyList<ProviderEventOdds>> GetOddsAsync(
         string sportKey, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
+    /// <summary>Gets live, upcoming and completed games of a sport, going back <paramref name="daysFrom"/> days (1 to 3).</summary>
+    Task<IReadOnlyList<ProviderScore>> GetScoresAsync(string sportKey, int daysFrom, CancellationToken cancellationToken);
 }
+
+/// <summary>A game's state in the scores feed. <see cref="Scores"/> is null until the game starts.</summary>
+public sealed record ProviderScore(
+    string Id,
+    string SportKey,
+    DateTimeOffset CommenceTime,
+    bool Completed,
+    string? HomeTeam,
+    string? AwayTeam,
+    IReadOnlyList<ProviderTeamScore>? Scores,
+    DateTimeOffset? LastUpdate);
+
+public sealed record ProviderTeamScore(string Name, string Score);
 
 public sealed record ProviderSport(string Key, string Group, string Title, bool Active, bool HasOutrights);
 

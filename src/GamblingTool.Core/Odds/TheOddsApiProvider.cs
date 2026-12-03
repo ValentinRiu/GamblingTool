@@ -64,6 +64,21 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
             .ToList();
     }
 
+    public async Task<IReadOnlyList<ProviderScore>> GetScoresAsync(
+        string sportKey, int daysFrom, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(daysFrom, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(daysFrom, 3);
+        var games = await GetAsync<List<ScoreDto>>(
+            $"sports/{Uri.EscapeDataString(sportKey)}/scores",
+            [("daysFrom", daysFrom.ToString(CultureInfo.InvariantCulture)), ("dateFormat", "iso")],
+            cancellationToken);
+        return games
+            .Select(g => new ProviderScore(g.Id, g.SportKey, g.CommenceTime.ToUniversalTime(), g.Completed, g.HomeTeam,
+                g.AwayTeam, g.Scores?.Select(s => new ProviderTeamScore(s.Name, s.Score)).ToList(), g.LastUpdate))
+            .ToList();
+    }
+
     private static ProviderEvent ToProviderEvent(EventDto e) =>
         new(e.Id, e.SportKey, e.CommenceTime.ToUniversalTime(), e.HomeTeam, e.AwayTeam);
 
@@ -122,6 +137,18 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
     private sealed record BookmakerDto(string Key, DateTimeOffset? LastUpdate, List<MarketDto>? Markets);
 
     private sealed record MarketDto(string Key, DateTimeOffset? LastUpdate, List<OutcomeDto>? Outcomes);
+
+    private sealed record ScoreDto(
+        string Id,
+        string SportKey,
+        DateTimeOffset CommenceTime,
+        bool Completed,
+        string? HomeTeam,
+        string? AwayTeam,
+        List<TeamScoreDto>? Scores,
+        DateTimeOffset? LastUpdate);
+
+    private sealed record TeamScoreDto(string Name, string Score);
 
     private sealed record OutcomeDto(string Name, decimal Price);
 }

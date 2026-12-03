@@ -111,8 +111,9 @@ internal sealed partial class GamblingStore
 
     private static void UpsertEvent(SqliteConnection connection, SqliteTransaction tx, ProviderEvent e, DateTimeOffset now) =>
         Execute(connection, tx, """
-            INSERT INTO events (id, sport_key, home_team, away_team, commence_time, status, first_seen_at, last_seen_at)
-            VALUES ($id, $sport, $home, $away, $commence, $status, $now, $now)
+            INSERT INTO events (id, sport_key, home_team, away_team, commence_time, original_commence_time, status,
+                                first_seen_at, last_seen_at)
+            VALUES ($id, $sport, $home, $away, $commence, $commence, $status, $now, $now)
             ON CONFLICT(id) DO UPDATE SET
                 home_team = excluded.home_team,
                 away_team = excluded.away_team,
@@ -143,6 +144,7 @@ internal sealed partial class GamblingStore
                     ORDER BY os.captured_at DESC, os.id DESC
                     LIMIT 1)
                 WHERE e.commence_time > $now
+                  AND e.status = 'Upcoming'
                   AND ($sport IS NULL OR e.sport_key = $sport)
                   AND ($includeWithout = 1 OR snap.id IS NOT NULL)
                 ORDER BY e.commence_time, e.id;
