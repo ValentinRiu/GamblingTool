@@ -14,6 +14,35 @@ public interface IStrategy
 }
 
 /// <summary>
+/// A strategy that describes itself and its parameters, so the interface can show a form for them. Optional: a
+/// strategy without it can still be used, with no parameter fields.
+/// </summary>
+public interface IDescribedStrategy : IStrategy
+{
+    /// <summary>What the strategy does, in a sentence or two (shown in the strategy editor).</summary>
+    string Description { get; }
+
+    IReadOnlyList<StrategyParameterInfo> ParameterInfos { get; }
+}
+
+public enum StrategyParameterKind
+{
+    Number,
+    Text,
+}
+
+/// <summary>One parameter a strategy reads: its key in the parameters, a label and whether it is required.</summary>
+public sealed record StrategyParameterInfo(
+    string Name,
+    string Label,
+    StrategyParameterKind Kind,
+    bool Required,
+    string? Help = null);
+
+/// <summary>A strategy class of the catalog, as the editor shows it.</summary>
+public sealed record StrategyClassInfo(string Name, string Description, IReadOnlyList<StrategyParameterInfo> Parameters);
+
+/// <summary>
 /// What a strategy decides on: the upcoming events with the odds of every bookmaker from the latest capture, its
 /// instance parameters and the state of its account.
 /// </summary>
@@ -115,55 +144,86 @@ public sealed class StrategyParameters
     public string? String(string name, string? fallback = null) =>
         _values.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : fallback;
 
-    public string ToJson() => JsonSerializer.Serialize(_values);
+    public string ToJson() =>
+        JsonSerializer.Serialize(_values.OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(v => v.Key, v => v.Value));
+
+    public static StrategyParameters FromJson(string json) =>
+        new(JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) ?? []);
 }
 
 /// <summary>A strategy instance is badly configured (missing parameter, unknown class…).</summary>
 public sealed class StrategyConfigurationException(string message) : Exception(message);
 
-/// <summary>One configured instance: a strategy class, its parameters, its bookmaker and staking. One account each.</summary>
-public sealed record StrategyInstance(
+/// <summary>
+/// A strategy as the user defines it: a name, a strategy class, its parameters and its staking. It bets on the
+/// bookmakers it is assigned to, with one account per bookmaker.
+/// </summary>
+public sealed record StrategyDefinition(
     string Name,
     string Strategy,
-    string Bookmaker,
     Staking Staking,
     StrategyParameters Parameters);
 
 /// <summary>
-/// The strategy classes instances can use, by name. The default catalog holds every public <see cref="IStrategy"/>
-/// of this assembly, registered under its class name with and without the "Strategy" suffix.
+/// The strategy classes strategies can use, by name. The default catalog holds every public <see cref="IStrategy"/>
+/// of this assembly, named after its class without the "Strategy" suffix (the full class name works too).
 /// </summary>
 public sealed class StrategyCatalog
 {
     private readonly Dictionary<string, Func<IStrategy>> _factories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _canonical = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _names = [];
 
     public static StrategyCatalog CreateDefault()
     {
         var catalog = new StrategyCatalog();
         foreach (var type in typeof(IStrategy).Assembly.GetTypes()
                      .Where(t => t is { IsClass: true, IsAbstract: false, IsPublic: true } &&
-                                 typeof(IStrategy).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null))
+                                 typeof(IStrategy).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null)
+                     .OrderBy(t => t.Name, StringComparer.Ordinal))
         {
-            catalog.Register(type.Name, () => (IStrategy)Activator.CreateInstance(type)!);
-            if (type.Name.EndsWith("Strategy", StringComparison.Ordinal) && type.Name.Length > "Strategy".Length)
-            {
-                catalog.Register(type.Name[..^"Strategy".Length], () => (IStrategy)Activator.CreateInstance(type)!);
-            }
+            var name = type.Name.EndsWith("Strategy", StringComparison.Ordinal) && type.Name.Length > "Strategy".Length
+                ? type.Name[..^"Strategy".Length]
+                : type.Name;
+            catalog.Register(name, () => (IStrategy)Activator.CreateInstance(type)!, type.Name);
         }
         return catalog;
     }
 
-    public StrategyCatalog Register(string name, Func<IStrategy> factory)
+    /// <summary>Adds (or replaces) a strategy class under a name, with optional other names that resolve to it.</summary>
+    public StrategyCatalog Register(string name, Func<IStrategy> factory, params string[] aliases)
     {
-        _factories[name] = factory;
+        if (!_canonical.ContainsKey(name))
+        {
+            _names.Add(name);
+        }
+        foreach (var key in aliases.Prepend(name))
+        {
+            _factories[key] = factory;
+            _canonical[key] = name;
+        }
         return this;
     }
 
-    public IReadOnlyCollection<string> Names => _factories.Keys;
+    /// <summary>The names of the strategy classes, without aliases.</summary>
+    public IReadOnlyList<string> Names => _names;
+
+    public bool Contains(string name) => _factories.ContainsKey(name);
+
+    /// <summary>The name a class is registered under, for any of its names.</summary>
+    public string Resolve(string name) => _canonical.TryGetValue(name, out var canonical) ? canonical : name;
 
     public IStrategy Create(string name) =>
         _factories.TryGetValue(name, out var factory)
             ? factory()
             : throw new StrategyConfigurationException(
-                $"Stratégie inconnue « {name} ». Disponibles : {string.Join(", ", _factories.Keys.Order())}.");
+                $"Stratégie inconnue « {name} ». Disponibles : {string.Join(", ", _names.Order())}.");
+
+    /// <summary>Every class with its description and parameters (empty for a class that does not describe itself).</summary>
+    public IReadOnlyList<StrategyClassInfo> Describe() =>
+        _names.Select(name => Create(name) is IDescribedStrategy described
+                ? new StrategyClassInfo(name, described.Description, described.ParameterInfos)
+                : new StrategyClassInfo(name, "", []))
+            .ToList();
 }

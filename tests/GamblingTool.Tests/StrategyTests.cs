@@ -1,6 +1,4 @@
-using System.Text.Json;
 using GamblingTool.Core;
-using GamblingTool.Core.Configuration;
 using GamblingTool.Core.Strategies;
 using GamblingTool.Tests.Support;
 
@@ -20,16 +18,24 @@ public sealed class StrategyTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static StrategyInstance OddsGap(string name, decimal minOdds, decimal minGap, Staking staking,
-        string bookmaker = "winamax_fr") =>
-        new(name, "OddsGap", bookmaker, staking, StrategyParameters.Of(("MinOdds", minOdds), ("MinGap", minGap)));
+    private static StrategyDefinition OddsGapDefinition(string name, decimal minOdds, decimal minGap, Staking staking) =>
+        new(name, "OddsGap", staking, StrategyParameters.Of(("MinOdds", minOdds), ("MinGap", minGap)));
 
-    private static StrategyInstance Custom(string name, string strategy, Staking? staking = null) =>
-        new(name, strategy, "winamax_fr", staking ?? Staking.FixedAmount(5), new StrategyParameters());
+    private static TestStrategy OddsGap(string name, decimal minOdds, decimal minGap, Staking staking,
+        params string[] bookmakers) =>
+        new(OddsGapDefinition(name, minOdds, minGap, staking), bookmakers.Length == 0 ? ["winamax_fr"] : bookmakers);
 
-    private static AccountSummary Account(TestApp t, string name) => t.App.GetAccounts().Single(a => a.Name == name);
+    private static TestStrategy Custom(string name, string strategy, Staking? staking = null) =>
+        new(new StrategyDefinition(name, strategy, staking ?? Staking.FixedAmount(5), new StrategyParameters()), "winamax_fr");
 
-    private static async Task<TestApp> MorningAsync(IReadOnlyList<StrategyInstance> strategies, StrategyCatalog? catalog = null)
+    /// <summary>The account of a strategy at a bookmaker: "Outsiders · winamax_fr".</summary>
+    private static AccountSummary Account(TestApp t, string name, string bookmaker = "winamax_fr") =>
+        t.App.GetAccounts().Single(a => a.Name == $"{name} · {bookmaker}");
+
+    private static StrategyView Strategy(TestApp t, string name) =>
+        t.App.GetStrategies(includeArchived: true).Single(s => s.DisplayName == name);
+
+    private static async Task<TestApp> MorningAsync(IReadOnlyList<TestStrategy> strategies, StrategyCatalog? catalog = null)
     {
         var t = new TestApp(strategies: strategies, catalog: catalog);
         await t.App.RunCollectorPassAsync(Ct);
@@ -134,16 +140,6 @@ public sealed class StrategyTests
     }
 
     [Fact]
-    public async Task A_missing_parameter_is_a_logged_failure()
-    {
-        using var t = await MorningAsync(
-            [new StrategyInstance("Incomplet", "OddsGap", "winamax_fr", Staking.FixedAmount(5), StrategyParameters.Of(("MinOdds", 3)))]);
-
-        var failure = Assert.Single(t.App.GetStrategyLog(Account(t, "Incomplet").Id));
-        Assert.Contains("Paramètre numérique « MinGap » manquant ou invalide.", failure.Message);
-    }
-
-    [Fact]
     public async Task A_dry_strategy_account_refills_automatically_during_the_pass()
     {
         // All in on Lyon at 5.20; PSG wins 2-1: the account is dry after settlement and refills in the same pass.
@@ -164,31 +160,28 @@ public sealed class StrategyTests
     }
 
     [Fact]
-    public async Task Two_instances_on_different_bookmakers_bet_at_their_own_odds()
+    public async Task A_strategy_on_two_bookmakers_bets_at_each_ones_odds_with_one_account_each()
     {
-        using var t = await MorningAsync(
-        [
-            OddsGap("Winamax", 3, 0.15m, Staking.FixedAmount(5)),
-            OddsGap("Betclic", 3, 0.15m, Staking.FixedAmount(5), bookmaker: "betclic_fr"),
-        ]);
+        using var t = await MorningAsync([OddsGap("Outsiders", 3, 0.15m, Staking.FixedAmount(5), "winamax_fr", "betclic_fr")]);
 
         // Winamax: Lyon 5.20 (Lille 3.40 is only 0.05 ahead). Betclic: Lyon 5.00 and Chelsea 3.80 (0.20 ahead).
-        var winamax = t.App.GetOpenBets(Account(t, "Winamax").Id);
-        var betclic = t.App.GetOpenBets(Account(t, "Betclic").Id);
+        var winamax = t.App.GetOpenBets(Account(t, "Outsiders").Id);
+        var betclic = t.App.GetOpenBets(Account(t, "Outsiders", "betclic_fr").Id);
         Assert.Equal([("Lyon", 5.20m, "winamax_fr")],
             winamax.Select(b => (b.Selections[0].Outcome, b.Selections[0].Price, b.Bookmaker)));
         Assert.Equal([("Chelsea", 3.80m, "betclic_fr"), ("Lyon", 5.00m, "betclic_fr")],
             betclic.Select(b => (b.Selections[0].Outcome, b.Selections[0].Price, b.Bookmaker)).OrderBy(x => x.Outcome));
-        Assert.Equal("betclic_fr", Account(t, "Betclic").Bookmaker);
+        Assert.Equal(("betclic_fr", 90m), (Account(t, "Outsiders", "betclic_fr").Bookmaker,
+            Account(t, "Outsiders", "betclic_fr").Balance));
     }
 
     [Fact]
     public async Task Percentage_staking_is_rounded_down_to_the_euro_with_a_minimum_of_1()
     {
-        using var t = await MorningAsync([OddsGap("Pourcentage", 3, 0.15m, Staking.Percent(10), bookmaker: "betclic_fr")]);
+        using var t = await MorningAsync([OddsGap("Pourcentage", 3, 0.15m, Staking.Percent(10), "betclic_fr")]);
 
         // 10 % of 100 € then 10 % of 90 €.
-        Assert.Equal([9m, 10m], t.App.GetOpenBets(Account(t, "Pourcentage").Id).Select(b => b.Stake).Order());
+        Assert.Equal([9m, 10m], t.App.GetOpenBets(Account(t, "Pourcentage", "betclic_fr").Id).Select(b => b.Stake).Order());
         Assert.Equal(1m, Staking.Percent(10).StakeFor(5m));
         Assert.Equal(3m, Staking.Percent(3.5m).StakeFor(99m));
         Assert.Equal(7m, Staking.FixedAmount(7).StakeFor(3m));
@@ -211,28 +204,137 @@ public sealed class StrategyTests
         Assert.Equal([PsgLyon, OmLosc, ArsenalChelsea], seen.Events.Select(e => e.EventId).Order().Reverse());
         Assert.Equal(3.80m, seen.Events.Single(e => e.EventId == ArsenalChelsea).OddsAt("betclic_fr")[2].Price);
         Assert.Empty(seen.Events.Single(e => e.EventId == ArsenalChelsea).OddsAt("winamax_fr"));
-        Assert.Equal(("Combiné", "winamax_fr", 1, 100m, 10m),
+        Assert.Equal(("Combiné · winamax_fr", "winamax_fr", 1, 100m, 10m),
             (seen.Account.Name, seen.Account.Bookmaker, seen.Account.CycleNumber, seen.Account.Balance,
                 seen.Account.StakePerBet));
         Assert.Equal(TestApp.Morning, seen.Now);
     }
 
     [Fact]
-    public void Invalid_instances_are_skipped_with_a_warning()
+    public void Invalid_strategies_are_refused_with_the_reason()
     {
-        using var t = new TestApp(strategies:
-        [
-            OddsGap("Bon", 3, 0.5m, Staking.FixedAmount(5)),
-            OddsGap("Bon", 3, 0.5m, Staking.FixedAmount(5)),
-            OddsGap("Manuel", 3, 0.5m, Staking.FixedAmount(5)),
-            Custom("Inconnue", "Nope"),
-            OddsGap("Mise", 3, 0.5m, Staking.FixedAmount(2.5m)),
-            OddsGap("Pourcent", 3, 0.5m, Staking.Percent(150)),
-        ]);
+        using var t = new TestApp(strategies: [OddsGap("Bon", 3, 0.5m, Staking.FixedAmount(5))]);
+        string? Refusal(StrategyDefinition definition) => t.App.SaveStrategy(null, definition).Message;
 
-        Assert.Equal(["Manuel", "Bon"], t.App.GetAccounts().Select(a => a.Name));
-        Assert.Equal(5, t.App.ConfigurationWarnings.Count);
-        Assert.Contains(t.App.ConfigurationWarnings, w => w.StartsWith("Stratégie « Inconnue » ignorée : stratégie inconnue « Nope »"));
+        Assert.Equal("Une autre stratégie s'appelle déjà « bon ».",
+            Refusal(OddsGapDefinition("bon", 3, 0.5m, Staking.FixedAmount(5))));
+        Assert.Equal("Nom « Manuel » réservé : choisissez-en un autre.",
+            Refusal(OddsGapDefinition("Manuel", 3, 0.5m, Staking.FixedAmount(5))));
+        Assert.Equal("Nom « Bon v2 » réservé : choisissez-en un autre.",
+            Refusal(OddsGapDefinition("Bon v2", 3, 0.5m, Staking.FixedAmount(5))));
+        Assert.Equal("Donnez un nom à la stratégie.", Refusal(OddsGapDefinition("  ", 3, 0.5m, Staking.FixedAmount(5))));
+        Assert.StartsWith("Type de stratégie inconnu « Nope »",
+            Refusal(new StrategyDefinition("Inconnue", "Nope", Staking.FixedAmount(5), new StrategyParameters())));
+        Assert.Equal("Mise fixe invalide : un montant en euros entiers, 1 € minimum.",
+            Refusal(OddsGapDefinition("Mise", 3, 0.5m, Staking.FixedAmount(2.5m))));
+        Assert.Equal("Pourcentage de mise invalide : entre 0 et 100.",
+            Refusal(OddsGapDefinition("Pourcent", 3, 0.5m, Staking.Percent(150))));
+        Assert.Equal("Paramètre « Écart minimal (Y) » obligatoire.",
+            Refusal(new StrategyDefinition("Incomplet", "OddsGap", Staking.FixedAmount(5), StrategyParameters.Of(("MinOdds", 3)))));
+        Assert.Equal("Paramètre « Cote minimale (X) » : un nombre est attendu.",
+            Refusal(new StrategyDefinition("Texte", "OddsGap", Staking.FixedAmount(5),
+                StrategyParameters.Of(("MinOdds", "trois"), ("MinGap", 1)))));
+
+        Assert.Equal(["Bon"], t.App.GetStrategies().Select(s => s.Name));
+        Assert.Equal(["Manuel", "Bon · winamax_fr"], t.App.GetAccounts().Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task Changing_a_strategy_that_has_bets_makes_a_new_version_and_archives_the_old_one()
+    {
+        using var t = await MorningAsync([OddsGap("Outsiders", 3, 0.5m, Staking.FixedAmount(5), "winamax_fr", "betclic_fr")]);
+        var v1 = Strategy(t, "Outsiders");
+        Assert.Null(t.App.SetStrategyBookmaker(v1.Id, "betclic_fr", active: false));
+
+        var saved = t.App.SaveStrategy(v1.Id, OddsGapDefinition("Outsiders", 3, 0.15m, Staking.FixedAmount(2)));
+
+        Assert.Equal(StrategySaveOutcome.NewVersion, saved.Outcome);
+        Assert.Equal("« Outsiders » avait déjà des paris : elle est archivée avec son historique et « Outsiders v2 » " +
+            "la remplace, avec un compte neuf de 100 € par bookmaker.", saved.Message);
+        var v2 = saved.Strategy!;
+        Assert.Equal(("Outsiders v2", 2, v1.Id), (v2.DisplayName, v2.Version, v2.PreviousVersionId));
+        // Only the bookmakers switched on follow: Winamax, not Betclic.
+        Assert.Equal([("winamax_fr", true)], v2.Assignments.Select(a => (a.Bookmaker, a.Active)));
+        Assert.True(Strategy(t, "Outsiders").IsArchived);
+        Assert.Equal(["Outsiders v2"], t.App.GetStrategies().Select(s => s.DisplayName));
+
+        // The old account keeps its bet and stops; the new one starts at 100 € and bets on the same morning.
+        var old = Account(t, "Outsiders");
+        Assert.Equal((false, 95m), (old.IsActive, old.Balance));
+        Assert.Single(t.App.GetBets(old.Id));
+        t.Clock.Advance(TimeSpan.FromMinutes(30));
+        var pass = await t.App.RunCollectorPassAsync(Ct);
+        Assert.Equal(1, pass.Strategies.Decided);
+        var fresh = Account(t, "Outsiders v2");
+        Assert.Equal((true, "OddsGap", 98m), (fresh.IsActive, fresh.Strategy, fresh.Balance));
+        Assert.Single(t.App.GetBets(old.Id));
+
+        // An archived version is not edited any more.
+        Assert.Equal("Une stratégie archivée ne se modifie plus.",
+            t.App.SaveStrategy(v1.Id, OddsGapDefinition("Outsiders", 2, 1, Staking.FixedAmount(5))).Message);
+        Assert.Equal("Une stratégie archivée ne parie plus.", t.App.SetStrategyBookmaker(v1.Id, "winamax_fr", true));
+    }
+
+    [Fact]
+    public async Task A_strategy_without_bets_or_only_renamed_is_changed_in_place()
+    {
+        using var t = await MorningAsync(
+            [OddsGap("Prudente", 9, 0.5m, Staking.FixedAmount(5)), OddsGap("Outsiders", 3, 0.5m, Staking.FixedAmount(5))]);
+        var prudent = Strategy(t, "Prudente");
+        var outsiders = Strategy(t, "Outsiders");
+
+        // No bet yet: new parameters in place, same account.
+        var changed = t.App.SaveStrategy(prudent.Id, OddsGapDefinition("Prudente", 8, 0.5m, Staking.Percent(2)));
+        Assert.Equal(StrategySaveOutcome.Updated, changed.Outcome);
+        Assert.Equal((prudent.Id, 8m, Staking.Percent(2)),
+            (changed.Strategy!.Id, changed.Strategy.Parameters.Decimal("MinOdds"), changed.Strategy.Staking));
+        Assert.Equal(prudent.Assignments[0].AccountId, changed.Strategy.Assignments[0].AccountId);
+
+        // A bet already, but only the name changes: same version, accounts renamed with their bets.
+        var renamed = t.App.SaveStrategy(outsiders.Id, OddsGapDefinition("Gros écarts", 3, 0.5m, Staking.FixedAmount(5)));
+        Assert.Equal((StrategySaveOutcome.Updated, "Gros écarts"), (renamed.Outcome, renamed.Strategy!.DisplayName));
+        Assert.Single(t.App.GetBets(Account(t, "Gros écarts").Id));
+        Assert.Equal(2, t.App.GetStrategies(includeArchived: true).Count);
+    }
+
+    [Fact]
+    public async Task A_strategy_switched_off_at_a_bookmaker_stops_betting_there_and_gets_its_account_back_when_switched_on()
+    {
+        using var t = await MorningAsync([OddsGap("Outsiders", 3, 0.5m, Staking.FixedAmount(5))]);
+        var strategy = Strategy(t, "Outsiders");
+        var account = Account(t, "Outsiders");
+        Assert.Null(t.App.SetStrategyBookmaker(strategy.Id, "winamax_fr", active: false));
+        Assert.False(Account(t, "Outsiders").IsActive);
+
+        t.Api.NoNewEvents().Answer("/v4/sports/soccer_france_ligue_one/scores", "[]")
+            .Answer("/v4/sports/soccer_epl/scores", "[]");
+        t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 3, 7, 0, 0, TimeSpan.Zero));
+        var off = await t.App.RunCollectorPassAsync(Ct);
+        Assert.Equal(0, off.Strategies.Decided);
+
+        Assert.Null(t.App.SetStrategyBookmaker(strategy.Id, "winamax_fr", active: true));
+        t.Clock.Advance(TimeSpan.FromMinutes(30));
+        var on = await t.App.RunCollectorPassAsync(Ct);
+        Assert.Equal(1, on.Strategies.Decided);
+        Assert.Equal(account.Id, Strategy(t, "Outsiders").Assignments.Single().AccountId);
+        Assert.Equal(["Manuel", "Outsiders · winamax_fr"], t.App.GetAccounts().Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task The_editor_gets_the_strategy_classes_with_their_parameters_and_the_known_bookmakers()
+    {
+        using var t = await MorningAsync([]);
+
+        var oddsGap = t.App.GetStrategyClasses().Single(c => c.Name == "OddsGap");
+        Assert.NotEmpty(oddsGap.Description);
+        Assert.Equal([("MinOdds", true), ("MinGap", true), ("MaxOdds", false), ("Sport", false)],
+            oddsGap.Parameters.Select(p => (p.Name, p.Required)));
+        Assert.Equal(["betclic_fr", "winamax_fr"], t.App.GetBookmakers());
+
+        // The full class name works too and is saved as the short one.
+        var saved = t.App.SaveStrategy(null, new StrategyDefinition("Complet", "OddsGapStrategy", Staking.FixedAmount(1),
+            StrategyParameters.Of(("MinOdds", 2), ("MinGap", 1))));
+        Assert.Equal("OddsGap", saved.Strategy!.Strategy);
     }
 
     [Fact]
@@ -241,43 +343,6 @@ public sealed class StrategyTests
         using var t = new TestApp(manualBookmaker: "betclic_fr");
 
         Assert.Equal("betclic_fr", t.App.GetManualAccount().Bookmaker);
-    }
-
-    [Fact]
-    public void Strategy_instances_are_read_from_settings_json()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "gamblingtool-tests", Guid.NewGuid().ToString("N"));
-        var paths = new AppPaths(directory);
-        Directory.CreateDirectory(directory);
-        try
-        {
-            File.WriteAllText(paths.SettingsPath, """
-                {
-                  "ApiKey": "abc",
-                  "ManualBookmaker": "unibet_fr",
-                  "Strategies": [
-                    { "Name": "Outsiders", "Strategy": "OddsGap", "Bookmaker": "betclic_fr",
-                      "Staking": { "Mode": "PercentOfBalance", "Value": 5 },
-                      "Parameters": { "MinOdds": 3.0, "MinGap": 0.5, "Sport": "soccer" } },
-                    { "Name": "Défaut", "Strategy": "OddsGap", "Parameters": { "MinOdds": 2, "MinGap": 1 } }
-                  ]
-                }
-                """);
-
-            var settings = AppSettings.Load(paths.SettingsPath);
-            var instances = settings.ToStrategyInstances();
-
-            Assert.Equal("unibet_fr", settings.ManualBookmaker);
-            Assert.Equal(("Outsiders", "OddsGap", "betclic_fr", Staking.Percent(5)),
-                (instances[0].Name, instances[0].Strategy, instances[0].Bookmaker, instances[0].Staking));
-            Assert.Equal((3.0m, 0.5m, "soccer"), (instances[0].Parameters.Decimal("MinOdds"),
-                instances[0].Parameters.Decimal("mingap"), instances[0].Parameters.String("Sport")));
-            Assert.Equal(("winamax_fr", Staking.FixedAmount(1)), (instances[1].Bookmaker, instances[1].Staking));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
     }
 
     private sealed class ProposeStrategy(Action<StrategyContext>? onDecide, params BetProposal[] proposals) : IStrategy

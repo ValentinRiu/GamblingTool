@@ -224,6 +224,33 @@ internal static class Schema
         );
         CREATE INDEX ix_strategy_log_account ON strategy_log(account_id, id);
         """,
+
+        // 9: strategies defined in the application. A strategy is versioned: editing one that has bets archives it
+        // and creates the next version. It is assigned to bookmakers, one account per bookmaker, each assignment
+        // switched on or off.
+        """
+        CREATE TABLE strategies (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            name            TEXT NOT NULL,
+            version         INTEGER NOT NULL,
+            strategy        TEXT NOT NULL,
+            staking_mode    TEXT NOT NULL,
+            staking_value   TEXT NOT NULL,
+            parameters_json TEXT NOT NULL,
+            created_at      TEXT NOT NULL,
+            archived_at     TEXT,
+            previous_id     INTEGER REFERENCES strategies(id),
+            UNIQUE (name, version)
+        );
+
+        CREATE TABLE strategy_assignments (
+            strategy_id INTEGER NOT NULL REFERENCES strategies(id),
+            bookmaker   TEXT NOT NULL,
+            account_id  INTEGER NOT NULL UNIQUE REFERENCES accounts(id),
+            active      INTEGER NOT NULL,
+            PRIMARY KEY (strategy_id, bookmaker)
+        );
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

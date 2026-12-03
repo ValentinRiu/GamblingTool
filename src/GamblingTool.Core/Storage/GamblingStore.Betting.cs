@@ -76,7 +76,9 @@ internal sealed partial class GamblingStore
                (SELECT COALESCE(SUM(x.deposit_cents), 0) FROM cycles x WHERE x.account_id = a.id),
                (SELECT COALESCE(SUM(b.stake_cents), 0) FROM bets b WHERE b.account_id = a.id AND b.status <> 'Open'),
                (SELECT COALESCE(SUM(b.payout_cents), 0) FROM bets b WHERE b.account_id = a.id AND b.status <> 'Open'),
-               a.strategy
+               a.strategy,
+               a.kind = 'Manual' OR EXISTS (SELECT 1 FROM strategy_assignments sa JOIN strategies s ON s.id = sa.strategy_id
+                                            WHERE sa.account_id = a.id AND sa.active = 1 AND s.archived_at IS NULL)
         FROM accounts a
         JOIN cycles c ON c.account_id = a.id AND c.ended_at IS NULL
         """;
@@ -92,7 +94,7 @@ internal sealed partial class GamblingStore
                 reader.GetString(3), reader.GetInt32(4), Money.FromCents(reader.GetInt64(5)),
                 Money.FromCents(reader.GetInt64(6)), reader.GetInt32(7), Money.FromCents(reader.GetInt64(8)),
                 Money.FromCents(reader.GetInt64(9)), Money.FromCents(reader.GetInt64(10)),
-                reader.IsDBNull(11) ? null : reader.GetString(11)));
+                reader.IsDBNull(11) ? null : reader.GetString(11), reader.GetInt64(12) == 1));
         }
         return result;
     }

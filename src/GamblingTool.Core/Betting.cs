@@ -44,7 +44,11 @@ public static class Accounts
     public const decimal MinimumStake = 1m;
 }
 
-/// <summary>A fictitious account: the state of its open cycle and its totals over every cycle.</summary>
+/// <summary>
+/// A fictitious account: the state of its open cycle and its totals over every cycle. Active: the manual account, or
+/// the account of a current strategy switched on at its bookmaker; an inactive account keeps its history but does
+/// not bet.
+/// </summary>
 public sealed record AccountSummary(
     long Id,
     string Name,
@@ -57,8 +61,10 @@ public sealed record AccountSummary(
     decimal TotalDeposited,
     decimal SettledStakes,
     decimal SettledPayouts,
-    string? Strategy = null)
+    string? Strategy = null,
+    bool IsActive = true)
 {
+
     /// <summary>Dry: less than the minimum stake left and nothing waiting for a result. Only then may it refill.</summary>
     public bool IsDry => Balance < Accounts.MinimumStake && OpenBetCount == 0;
 

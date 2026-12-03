@@ -26,7 +26,6 @@ public partial class App : Application
                 ClosingOddsEnabled = settings.ClosingOddsEnabled,
                 SportExclusionThreshold = settings.SportExclusionThreshold,
                 ManualBookmaker = settings.ManualBookmaker,
-                Strategies = settings.ToStrategyInstances(),
             });
 
             var viewModel = new MainWindowViewModel(core);

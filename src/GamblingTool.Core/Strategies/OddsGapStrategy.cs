@@ -4,13 +4,25 @@ namespace GamblingTool.Core.Strategies;
 /// Example strategy. On each event priced by the account's bookmaker, take the outcome with the highest odds; bet on it
 /// when those odds are above <c>MinOdds</c> (X) and at least <c>MinGap</c> (Y) above the second-highest odds.
 /// Optional: <c>MaxOdds</c> (upper bound) and <c>Sport</c> (sport key prefix, e.g. "soccer").
-/// <code>
-/// { "Name": "Outsider 3+ écart 1", "Strategy": "OddsGap", "Staking": { "Mode": "Fixed", "Value": 2 },
-///   "Parameters": { "MinOdds": 3.0, "MinGap": 1.0 } }
-/// </code>
 /// </summary>
-public sealed class OddsGapStrategy : IStrategy
+public sealed class OddsGapStrategy : IDescribedStrategy
 {
+    public string Description =>
+        "Sur chaque match, prend l'issue à la plus forte cote et la joue si cette cote dépasse la cote minimale " +
+        "et devance la deuxième plus forte cote d'au moins l'écart minimal.";
+
+    public IReadOnlyList<StrategyParameterInfo> ParameterInfos { get; } =
+    [
+        new("MinOdds", "Cote minimale (X)", StrategyParameterKind.Number, Required: true,
+            "La plus forte cote doit être strictement supérieure."),
+        new("MinGap", "Écart minimal (Y)", StrategyParameterKind.Number, Required: true,
+            "Plus forte cote − deuxième plus forte cote."),
+        new("MaxOdds", "Cote maximale", StrategyParameterKind.Number, Required: false,
+            "Facultatif : ignore les cotes au-dessus."),
+        new("Sport", "Sport", StrategyParameterKind.Text, Required: false,
+            "Facultatif : début de la clé du sport, par ex. soccer ou soccer_france."),
+    ];
+
     public IReadOnlyList<BetProposal> Decide(StrategyContext context)
     {
         var minOdds = context.Parameters.Decimal("MinOdds");

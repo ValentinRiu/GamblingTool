@@ -43,13 +43,18 @@
     <Style Selector="TextBlock.refunded">
       <Setter Property="Foreground" Value="#E0B04A" />
     </Style>
+    <Style Selector="StackPanel.archived">
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
     <Style Selector="TextBlock.error">
       <Setter Property="Foreground" Value="#FF6B6B" />
     </Style>
   </Window.Styles>
 
+  <TabControl Padding="0">
+  <TabItem Header="Paris">
   <!-- Left: upcoming events. Right: bet slip and open bets (top), balance panel (bottom). -->
-  <Grid ColumnDefinitions="3*,2*" Margin="12">
+  <Grid ColumnDefinitions="3*,2*" Margin="12,4,12,12">
 
     <DockPanel Grid.Column="0" Margin="0,0,12,0">
       <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
@@ -292,4 +297,139 @@
       </Border>
     </Grid>
   </Grid>
+
+  </TabItem>
+
+  <!-- Strategies: list (left), editor (right, top) and the strategy × bookmaker grid (right, bottom). -->
+  <TabItem Header="Stratégies">
+    <Grid ColumnDefinitions="320,*" Margin="12,4,12,12" DataContext="{Binding Strategies}" x:DataType="vm:StrategiesViewModel">
+      <Border Classes="panel" Margin="0,0,12,0">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBlock Text="Stratégies" Classes="title" VerticalAlignment="Center" Margin="0" />
+            <Button Grid.Column="1" Content="Nouvelle stratégie" Command="{Binding NewCommand}" />
+          </Grid>
+          <CheckBox DockPanel.Dock="Bottom" Content="Afficher les versions archivées" IsChecked="{Binding ShowArchived}"
+                    Margin="0,8,0,0" />
+          <ListBox ItemsSource="{Binding Strategies}" SelectedItem="{Binding SelectedStrategy}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:StrategyItemViewModel">
+                <StackPanel Classes.archived="{Binding IsArchived}">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto">
+        <Border Classes="panel" Margin="0,0,0,12">
+          <DockPanel>
+          <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8,0,0"
+                     Classes.error="{Binding MessageIsError}" IsVisible="{Binding HasMessage}" />
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+            <Button Content="Enregistrer" Classes="accent" Command="{Binding SaveCommand}" />
+            <Button Content="Archiver" Command="{Binding ArchiveCommand}" IsVisible="{Binding !ConfirmingArchive}"
+                    ToolTip.Tip="Elle ne parie plus ; ses comptes et ses paris restent consultables." />
+            <Button Content="Confirmer l'archivage" Command="{Binding ArchiveCommand}" IsVisible="{Binding ConfirmingArchive}" />
+            <Button Content="Annuler" Command="{Binding CancelArchiveCommand}" IsVisible="{Binding ConfirmingArchive}" />
+          </StackPanel>
+          <ScrollViewer>
+            <StackPanel Spacing="10" Margin="0,0,14,0">
+              <TextBlock Text="{Binding EditorTitle}" Classes="title" Margin="0" />
+              <TextBlock Text="{Binding EditorNote}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto" IsEnabled="{Binding CanEdit}">
+                <TextBlock Text="Nom" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding Name}" MaxWidth="420" HorizontalAlignment="Left" Width="420" />
+                <TextBlock Grid.Row="1" Text="Type" VerticalAlignment="Center" Margin="0,8,0,0" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ClassNames}" SelectedItem="{Binding SelectedClass}"
+                          Width="420" Margin="0,8,0,0" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ClassDescription}" Classes="muted" FontSize="12"
+                           TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,4,0,0" />
+              </Grid>
+
+              <TextBlock Text="Paramètres" FontWeight="SemiBold" Margin="0,6,0,0" />
+              <TextBlock Text="Ce type de stratégie n'a pas de paramètre." Classes="muted" FontSize="12"
+                         IsVisible="{Binding HasNoParameters}" />
+              <ItemsControl ItemsSource="{Binding Parameters}" IsEnabled="{Binding CanEdit}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ParameterFieldViewModel">
+                    <Grid ColumnDefinitions="160,140,*" Margin="0,3">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Help}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                 VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="Mise" FontWeight="SemiBold" Margin="0,6,0,0" />
+              <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding CanEdit}">
+                <ComboBox ItemsSource="{Binding StakingModes}" SelectedIndex="{Binding StakingModeIndex}" Width="260" />
+                <TextBox Text="{Binding StakingValue}" Width="90" HorizontalContentAlignment="Right" />
+              </StackPanel>
+              <TextBlock Text="Pourcentage : arrondi à l'euro inférieur, 1 € minimum." Classes="muted" FontSize="12" />
+
+            </StackPanel>
+          </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Classes="panel">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Bookmakers" Classes="title" Margin="0" />
+            <TextBlock Text="Cochez où chaque stratégie parie, à partir de la prochaine capture du matin. Un compte de 100 € est créé au premier cochage ; décoché, il garde son historique et le retrouve au prochain cochage."
+                       Classes="muted" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="Aucune stratégie : créez-en une ci-dessus." Classes="muted" IsVisible="{Binding HasNoAssignments}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="220"
+                          IsVisible="{Binding !HasNoAssignments}">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Border Width="220" />
+                  <ItemsControl ItemsSource="{Binding Bookmakers}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" Width="120" FontSize="12" Classes="muted" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Assignments}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AssignmentRowViewModel">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Name}" Width="220" VerticalAlignment="Center" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <ItemsControl ItemsSource="{Binding Cells}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AssignmentCellViewModel">
+                              <CheckBox IsChecked="{Binding IsActive}" Width="120" ToolTip.Tip="{Binding Bookmaker}">
+                                <TextBlock Text="{Binding Balance}" FontSize="12" Classes="muted" />
+                              </CheckBox>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+            <TextBlock Text="{Binding AssignmentMessage}" Classes="error" TextWrapping="Wrap"
+                       IsVisible="{Binding AssignmentMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </TabItem>
+  </TabControl>
 </Window>

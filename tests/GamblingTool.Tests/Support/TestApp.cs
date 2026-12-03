@@ -21,10 +21,9 @@ internal sealed class TestApp : IDisposable
     public TestApp(FakeOddsApi? api = null, DateTimeOffset? now = null, string? apiKey = ApiKey,
         int? monthlyCreditCap = null, bool closingOddsEnabled = false,
         int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold,
-        IReadOnlyList<StrategyInstance>? strategies = null, StrategyCatalog? catalog = null,
+        IReadOnlyList<TestStrategy>? strategies = null, StrategyCatalog? catalog = null,
         string manualBookmaker = "winamax_fr")
     {
-        _strategies = strategies ?? [];
         _catalog = catalog;
         _manualBookmaker = manualBookmaker;
         _sportExclusionThreshold = sportExclusionThreshold;
@@ -36,6 +35,22 @@ internal sealed class TestApp : IDisposable
         Clock = new FakeTimeProvider(now ?? Morning);
         _apiKey = apiKey;
         App = OpenAnother();
+        foreach (var strategy in strategies ?? [])
+        {
+            AddStrategy(strategy);
+        }
+    }
+
+    /// <summary>Saves a strategy and switches it on at its bookmakers; returns its id.</summary>
+    public long AddStrategy(TestStrategy strategy)
+    {
+        var saved = App.SaveStrategy(null, strategy.Definition);
+        Assert.True(saved.Accepted, saved.Message);
+        foreach (var bookmaker in strategy.Bookmakers)
+        {
+            Assert.Null(App.SetStrategyBookmaker(saved.Strategy!.Id, bookmaker, active: true));
+        }
+        return saved.Strategy!.Id;
     }
 
     private readonly string? _apiKey;
@@ -44,7 +59,6 @@ internal sealed class TestApp : IDisposable
     private readonly int? _monthlyCreditCap;
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
-    private readonly IReadOnlyList<StrategyInstance> _strategies;
     private readonly StrategyCatalog? _catalog;
     private readonly string _manualBookmaker;
 
@@ -61,7 +75,6 @@ internal sealed class TestApp : IDisposable
         MonthlyCreditCap = monthlyCreditCap ?? _monthlyCreditCap,
         ClosingOddsEnabled = _closingOddsEnabled,
         SportExclusionThreshold = _sportExclusionThreshold,
-        Strategies = _strategies,
         StrategyCatalog = _catalog,
         ManualBookmaker = _manualBookmaker,
     });
@@ -95,3 +108,6 @@ internal sealed class TestApp : IDisposable
         }
     }
 }
+
+/// <summary>A strategy to set up in a test, and the bookmakers it is switched on at.</summary>
+internal sealed record TestStrategy(StrategyDefinition Definition, params string[] Bookmakers);

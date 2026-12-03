@@ -23,13 +23,7 @@ using var app = GamblingToolApp.Create(new GamblingToolOptions
     ClosingOddsEnabled = settings.ClosingOddsEnabled,
     SportExclusionThreshold = settings.SportExclusionThreshold,
     ManualBookmaker = settings.ManualBookmaker,
-    Strategies = settings.ToStrategyInstances(),
 });
-
-foreach (var warning in app.ConfigurationWarnings)
-{
-    Console.Error.WriteLine(warning);
-}
 
 try
 {

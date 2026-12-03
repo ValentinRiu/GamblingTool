@@ -19,13 +19,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _core = core;
         _time = time ?? TimeProvider.System;
         BetSlip = new BetSlipViewModel(core.PlaceBet, Refresh);
+        Strategies = new StrategiesViewModel(core, LoadAccount);
     }
 
     public BetSlipViewModel BetSlip { get; }
 
+    /// <summary>The "Stratégies" tab.</summary>
+    public StrategiesViewModel Strategies { get; }
+
     public ObservableCollection<SportFilter> Sports { get; } = [AllSports];
 
-    /// <summary>Every account: the manual one first, then one per strategy instance.</summary>
+    /// <summary>Every account: the manual one first, then one per strategy and bookmaker.</summary>
     public ObservableCollection<AccountOption> Accounts { get; } = [];
 
     [ObservableProperty]
@@ -139,6 +143,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         LoadAccount();
         LoadCollectorStatus();
+        Strategies.Load();
 
         var selectedKey = SelectedSport?.Key;
         Sports.Clear();
@@ -171,7 +176,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 Accounts.Add(new AccountOption(a.Id, a.Kind == AccountKind.Manual
                     ? $"{a.Name} · {a.Bookmaker}"
-                    : $"{a.Name} · {a.Strategy} · {a.Bookmaker}"));
+                    : a.Name + (a.IsActive ? "" : " (inactif)")));
             }
             SelectedAccount = Accounts.FirstOrDefault(a => a.Id == selectedId) ?? Accounts.FirstOrDefault();
         }
@@ -189,8 +194,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsManualAccount = account.Kind == AccountKind.Manual;
         StrategyNotice = IsManualAccount
             ? ""
-            : $"Compte de la stratégie {account.Strategy} : ses paris sont placés automatiquement après la capture " +
-              "du matin, et il se recharge seul quand il est à sec.";
+            : account.IsActive
+                ? $"Compte de stratégie ({account.Strategy}) : ses paris sont placés automatiquement après la capture " +
+                  "du matin, et il se recharge seul quand il est à sec. Réglages dans l'onglet Stratégies."
+                : "Compte inactif : sa stratégie est archivée ou n'est plus cochée pour ce bookmaker. Il ne parie plus ; " +
+                  "ses paris restent consultables.";
         _accountId = account.Id;
         BetSlip.AccountId = account.Id;
         TotalDeposited = Formats.Euros(account.TotalDeposited);

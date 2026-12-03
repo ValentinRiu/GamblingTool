@@ -34,43 +34,38 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   paris quand ses N derniers événements terminés n'ont tous obtenu aucun résultat (non réglables, 3 jours après le
   coup d'envoi). Ses cotes et ses scores continuent d'être demandés : dès qu'un résultat revient, il est de nouveau
   ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
-  `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel. `Strategies` : les stratégies
-  automatiques (voir ci-dessous) ;
+  `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel ;
 - `gamblingtool.db` : la base SQLite.
 
 ## Stratégies automatiques
 
-Chaque instance de `Strategies` a son propre compte fictif (100 € par cycle), créé à la première passe. Juste après la
-capture du matin, chaque instance décide une fois pour la journée : ses propositions passent par les mêmes règles que
-les paris manuels (refusées si invalides, avec la raison dans le journal `strategy_log`). Un compte de stratégie à sec
-se recharge seul. Une instance mal configurée est signalée au démarrage et ignorée.
+Elles se définissent dans l'onglet **Stratégies** de l'application, et sont enregistrées dans la base (le collecteur
+les lit à chaque passe) :
 
-```json
-{
-  "Strategies": [
-    {
-      "Name": "Outsider 3+ écart 1",
-      "Strategy": "OddsGap",
-      "Bookmaker": "winamax_fr",
-      "Staking": { "Mode": "Fixed", "Value": 2 },
-      "Parameters": { "MinOdds": 3.0, "MinGap": 1.0 }
-    }
-  ]
-}
-```
+- **Définir** : un nom, un type (classe C#), ses paramètres (un champ par paramètre déclaré par la classe) et la mise
+  (`Montant fixe` en euros entiers, ou `Pourcentage du solde` arrondi à l'euro inférieur, 1 € minimum).
+- **Affecter** : le tableau « Bookmakers » coche, pour chaque stratégie, les bookmakers où elle parie. Chaque case
+  cochée a son propre compte (100 € par cycle), nommé « Stratégie · bookmaker ». Décocher arrête les paris sans perdre
+  le compte ; recocher le reprend. Le changement vaut à partir de la prochaine capture du matin.
+- **Versions** : modifier le type, les paramètres ou la mise d'une stratégie qui a déjà parié crée la version suivante
+  (« Outsiders v2 ») avec des comptes neufs sur les mêmes bookmakers, et archive l'ancienne avec ses paris : les
+  résultats de deux réglages ne se mélangent jamais. Sans pari, ou pour un simple changement de nom, la stratégie est
+  modifiée telle quelle. **Archiver** arrête une stratégie en gardant son historique.
 
-- `Staking` : `Fixed` (montant en euros entiers) ou `PercentOfBalance` (pourcentage du solde, arrondi à l'euro
-  inférieur, 1 € minimum).
+Juste après la capture du matin, chaque compte actif décide une fois pour la journée : ses propositions passent par
+les mêmes règles que les paris manuels (refusées si invalides, avec la raison dans le journal `strategy_log`). Un
+compte de stratégie à sec se recharge seul.
+
 - `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
-  cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`, `Sport`
-  (préfixe de clé, ex. `soccer`).
+  cette cote dépasse `MinOdds` (X) et dépasse d'au moins `MinGap` (Y) la deuxième plus forte. Options : `MaxOdds`,
+  `Sport` (préfixe de clé, ex. `soccer`).
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans
   paramètre, sans état). Elle reçoit les matchs à venir avec les cotes de tous les bookmakers, ses paramètres et l'état
-  de son compte, et renvoie des simples ou des combinés. Son nom dans `Strategy` est celui de la classe, avec ou sans le
-  suffixe `Strategy`.
+  de son compte, et renvoie des simples ou des combinés. En implémentant `IDescribedStrategy`, elle décrit ses
+  paramètres et l'éditeur affiche leurs champs. Son nom de type est celui de la classe sans le suffixe `Strategy`.
 
-Dans l'interface, le sélecteur de compte affiche n'importe quel compte ; seul le compte Manuel accepte des paris à la
-main. La courbe montre les gains et pertes du cycle en cours : elle part de 0 €, bouge à chaque pari réglé (gain moins
+Dans l'onglet Paris, le sélecteur de compte affiche n'importe quel compte (« inactif » pour une stratégie archivée ou
+décochée) ; seul le compte Manuel accepte des paris à la main. La courbe montre les gains et pertes du cycle en cours : elle part de 0 €, bouge à chaque pari réglé (gain moins
 mise) et passe en rouge sous 0, en vert au-dessus.
 
 ## Commandes

@@ -35,10 +35,7 @@ public sealed class GamblingToolOptions
     /// <summary>Bookmaker of the manual account.</summary>
     public string ManualBookmaker { get; init; } = Bookmakers.WinamaxFr;
 
-    /// <summary>Strategy instances: one account each, created on start.</summary>
-    public IReadOnlyList<StrategyInstance> Strategies { get; init; } = [];
-
-    /// <summary>The strategy classes instances can name; defaults to every strategy of the Core assembly.</summary>
+    /// <summary>The strategy classes strategies can use; defaults to every strategy of the Core assembly.</summary>
     public StrategyCatalog? StrategyCatalog { get; init; }
 }
 
@@ -88,8 +85,6 @@ public sealed class GamblingToolApp : IDisposable
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
     private readonly StrategyCatalog _catalog;
-    private readonly List<(StrategyInstance Instance, long AccountId)> _strategies = [];
-    private readonly List<string> _configurationWarnings = [];
 
     private GamblingToolApp(GamblingToolOptions options)
     {
@@ -104,7 +99,6 @@ public sealed class GamblingToolApp : IDisposable
             ? Bookmakers.WinamaxFr
             : options.ManualBookmaker);
         _catalog = options.StrategyCatalog ?? StrategyCatalog.CreateDefault();
-        RegisterStrategies(options.Strategies);
 
         if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
@@ -118,41 +112,6 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     public static GamblingToolApp Create(GamblingToolOptions options) => new(options);
-
-    /// <summary>
-    /// Creates (or updates) the account of each valid instance. Invalid instances are skipped and reported in
-    /// <see cref="ConfigurationWarnings"/>: an empty or duplicate name, the manual account's name, an unknown
-    /// strategy class, or a stake that is not whole euros (fixed) or not within (0, 100] (percentage).
-    /// </summary>
-    private void RegisterStrategies(IReadOnlyList<StrategyInstance> instances)
-    {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Accounts.ManualName };
-        foreach (var instance in instances)
-        {
-            string? problem =
-                string.IsNullOrWhiteSpace(instance.Name) ? "nom manquant"
-                : !names.Add(instance.Name) ? "nom déjà utilisé par un autre compte"
-                : !_catalog.Names.Contains(instance.Strategy, StringComparer.OrdinalIgnoreCase)
-                    ? $"stratégie inconnue « {instance.Strategy} » (disponibles : {string.Join(", ", _catalog.Names.Order())})"
-                : string.IsNullOrWhiteSpace(instance.Bookmaker) ? "bookmaker manquant"
-                : instance.Staking.Mode == StakingMode.Fixed &&
-                  (instance.Staking.Value < Accounts.MinimumStake || instance.Staking.Value != decimal.Truncate(instance.Staking.Value))
-                    ? "mise fixe invalide (euros entiers, 1 € minimum)"
-                : instance.Staking.Mode == StakingMode.PercentOfBalance &&
-                  (instance.Staking.Value <= 0 || instance.Staking.Value > 100)
-                    ? "pourcentage de mise invalide (entre 0 et 100)"
-                : null;
-            if (problem is not null)
-            {
-                _configurationWarnings.Add($"Stratégie « {instance.Name} » ignorée : {problem}.");
-                continue;
-            }
-            _strategies.Add((instance, _store.EnsureStrategyAccount(instance, _time.GetUtcNow())));
-        }
-    }
-
-    /// <summary>Problems found in the configuration on start (strategy instances skipped).</summary>
-    public IReadOnlyList<string> ConfigurationWarnings => _configurationWarnings;
 
     // ---- Commands ----
 
@@ -330,13 +289,14 @@ public sealed class GamblingToolApp : IDisposable
 
     private StrategyPassResult RunStrategies(DateTimeOffset window, DateTimeOffset now)
     {
-        if (_strategies.Count == 0)
+        var assignments = _store.GetActiveAssignments();
+        if (assignments.Count == 0)
         {
             return StrategyPassResult.None;
         }
 
         var refilled = 0;
-        foreach (var (_, accountId) in _strategies)
+        foreach (var (_, _, accountId) in assignments)
         {
             if (_store.GetAccount(accountId) is { IsDry: true } && _store.Refill(accountId, now).Accepted)
             {
@@ -353,14 +313,14 @@ public sealed class GamblingToolApp : IDisposable
 
         int decided = 0, placed = 0, refused = 0, failed = 0;
         IReadOnlyList<MarketEvent>? market = null;
-        foreach (var (instance, accountId) in _strategies)
+        foreach (var (strategy, _, accountId) in assignments)
         {
             if (_store.HasDecided(window, accountId))
             {
                 continue;
             }
             market ??= _store.GetMarketEvents(now);
-            var (p, r, f, proposals) = Decide(instance, accountId, market, window, now);
+            var (p, r, f, proposals) = Decide(strategy, accountId, market, window, now);
             _store.RecordDecision(window, accountId, now, proposals, p, r, f);
             decided++;
             placed += p;
@@ -371,7 +331,7 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     /// <summary>One decision of one instance. Never throws: failures and refusals are logged.</summary>
-    private (int Placed, int Refused, int Failed, int Proposals) Decide(StrategyInstance instance, long accountId,
+    private (int Placed, int Refused, int Failed, int Proposals) Decide(StrategyView instance, long accountId,
         IReadOnlyList<MarketEvent> market, DateTimeOffset window, DateTimeOffset now)
     {
         var account = _store.GetAccount(accountId)!;
@@ -489,6 +449,165 @@ public sealed class GamblingToolApp : IDisposable
     /// exactly 100 €. Refused otherwise.
     /// </summary>
     public RefillResult Refill(long accountId) => _store.Refill(accountId, _time.GetUtcNow());
+
+    // ---- Strategies ----
+
+    /// <summary>
+    /// Creates a strategy (<paramref name="id"/> null) or changes one. A changed class, parameters or staking on a
+    /// strategy that already has bets makes a new version: the next version gets fresh 100 € accounts on the same
+    /// bookmakers (switched on or off as before) and the previous version is archived with its bets. Otherwise the
+    /// strategy is changed in place, its accounts renamed with it.
+    /// </summary>
+    public StrategySaveResult SaveStrategy(long? id, StrategyDefinition definition)
+    {
+        var name = definition.Name?.Trim() ?? "";
+        var problem = ValidateStrategy(id, name, definition);
+        if (problem is not null)
+        {
+            return StrategySaveResult.Rejected(problem);
+        }
+        var normalized = definition with { Name = name, Strategy = _catalog.Resolve(definition.Strategy) };
+        var now = _time.GetUtcNow();
+
+        if (id is null)
+        {
+            var created = _store.InsertStrategy(normalized, null, now);
+            return new StrategySaveResult(StrategySaveOutcome.Created, _store.GetStrategy(created),
+                $"Stratégie « {name} » créée. Cochez les bookmakers sur lesquels elle doit parier.");
+        }
+
+        var current = _store.GetStrategy(id.Value)!;
+        var sameRules = current.Strategy == normalized.Strategy && current.Staking == normalized.Staking &&
+                        current.Parameters.ToJson() == normalized.Parameters.ToJson();
+        if (sameRules || !current.HasBets)
+        {
+            _store.UpdateStrategy(current.Id, normalized);
+            return new StrategySaveResult(StrategySaveOutcome.Updated, _store.GetStrategy(current.Id),
+                $"Stratégie « {_store.GetStrategy(current.Id)!.DisplayName} » enregistrée.");
+        }
+
+        var next = _store.InsertStrategy(normalized, current.Id, now);
+        _store.ArchiveStrategy(current.Id, now);
+        foreach (var assignment in current.Assignments)
+        {
+            if (assignment.Active)
+            {
+                _store.SetAssignment(next, assignment.Bookmaker, true, now);
+            }
+        }
+        var saved = _store.GetStrategy(next)!;
+        return new StrategySaveResult(StrategySaveOutcome.NewVersion, saved,
+            $"« {current.DisplayName} » avait déjà des paris : elle est archivée avec son historique et " +
+            $"« {saved.DisplayName} » la remplace, avec un compte neuf de 100 € par bookmaker.");
+    }
+
+    private string? ValidateStrategy(long? id, string name, StrategyDefinition definition)
+    {
+        if (id is { } existing)
+        {
+            var current = _store.GetStrategy(existing);
+            if (current is null)
+            {
+                return "Stratégie introuvable.";
+            }
+            if (current.IsArchived)
+            {
+                return "Une stratégie archivée ne se modifie plus.";
+            }
+        }
+        if (name.Length == 0)
+        {
+            return "Donnez un nom à la stratégie.";
+        }
+        if (name.Length > 60)
+        {
+            return "Nom trop long (60 caractères au plus).";
+        }
+        if (string.Equals(name, Accounts.ManualName, StringComparison.OrdinalIgnoreCase) ||
+            System.Text.RegularExpressions.Regex.IsMatch(name, @"\sv\d+$") || name.Contains(" · ", StringComparison.Ordinal))
+        {
+            return $"Nom « {name} » réservé : choisissez-en un autre.";
+        }
+        if (_store.StrategyNameTaken(name, id))
+        {
+            return $"Une autre stratégie s'appelle déjà « {name} ».";
+        }
+        if (string.IsNullOrWhiteSpace(definition.Strategy) || !_catalog.Contains(definition.Strategy))
+        {
+            return $"Type de stratégie inconnu « {definition.Strategy} » (disponibles : {string.Join(", ", _catalog.Names)}).";
+        }
+        var staking = definition.Staking;
+        if (staking.Mode == StakingMode.Fixed &&
+            (staking.Value < Accounts.MinimumStake || staking.Value != decimal.Truncate(staking.Value)))
+        {
+            return "Mise fixe invalide : un montant en euros entiers, 1 € minimum.";
+        }
+        if (staking.Mode == StakingMode.PercentOfBalance && (staking.Value <= 0 || staking.Value > 100))
+        {
+            return "Pourcentage de mise invalide : entre 0 et 100.";
+        }
+
+        var info = _catalog.Describe().Single(c => c.Name == _catalog.Resolve(definition.Strategy));
+        foreach (var parameter in info.Parameters)
+        {
+            var present = definition.Parameters.Values.TryGetValue(parameter.Name, out var value);
+            if (!present)
+            {
+                if (parameter.Required)
+                {
+                    return $"Paramètre « {parameter.Label} » obligatoire.";
+                }
+                continue;
+            }
+            var expected = parameter.Kind == StrategyParameterKind.Number
+                ? System.Text.Json.JsonValueKind.Number
+                : System.Text.Json.JsonValueKind.String;
+            if (value.ValueKind != expected)
+            {
+                return parameter.Kind == StrategyParameterKind.Number
+                    ? $"Paramètre « {parameter.Label} » : un nombre est attendu."
+                    : $"Paramètre « {parameter.Label} » : un texte est attendu.";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Archives a strategy: it stops betting; its accounts, bets and journal stay.</summary>
+    public void ArchiveStrategy(long id) => _store.ArchiveStrategy(id, _time.GetUtcNow());
+
+    /// <summary>
+    /// Switches a strategy on or off at a bookmaker. Switched on for the first time, it gets its account there (100 €);
+    /// an account switched off keeps its history and gets it back when switched on again. Returns why it was refused,
+    /// or null.
+    /// </summary>
+    public string? SetStrategyBookmaker(long strategyId, string bookmaker, bool active)
+    {
+        if (_store.GetStrategy(strategyId) is not { } strategy)
+        {
+            return "Stratégie introuvable.";
+        }
+        if (strategy.IsArchived && active)
+        {
+            return "Une stratégie archivée ne parie plus.";
+        }
+        if (string.IsNullOrWhiteSpace(bookmaker))
+        {
+            return "Bookmaker manquant.";
+        }
+        _store.SetAssignment(strategyId, bookmaker.Trim(), active, _time.GetUtcNow());
+        return null;
+    }
+
+    /// <summary>The current strategies, and the archived ones when asked.</summary>
+    public IReadOnlyList<StrategyView> GetStrategies(bool includeArchived = false) => _store.GetStrategies(includeArchived);
+
+    public StrategyView? GetStrategy(long id) => _store.GetStrategy(id);
+
+    /// <summary>The strategy classes with their descriptions and parameters, for the strategy editor.</summary>
+    public IReadOnlyList<StrategyClassInfo> GetStrategyClasses() => _catalog.Describe();
+
+    /// <summary>The bookmakers priced in the last two weeks of captures, plus Winamax and those used by an account.</summary>
+    public IReadOnlyList<string> GetBookmakers() => _store.GetKnownBookmakers(_time.GetUtcNow());
 
     // ---- Queries ----
 
