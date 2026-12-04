@@ -22,6 +22,9 @@ l'argent fictif. Spec : issue #2.
 Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `GAMBLINGTOOL_HOME` permet d'en changer) :
 
 - `settings.json` : `{ "ApiKey": "<votre clé The Odds API>", "MonthlyCreditCap": 500 }` (jamais dans le dépôt).
+  Au premier lancement sans clé, l'interface la demande, la vérifie par un appel gratuit et l'enregistre ici ; le
+  bouton **Clé API…** (en bas de l'onglet Paris) permet d'en changer. Sans clé, le collecteur s'arrête avec un message
+  et le code de sortie 2.
   `MonthlyCreditCap` est le plafond mensuel de crédits (500 par défaut, l'offre gratuite). Le collecteur ne le dépasse
   jamais : chaque jour, il peut dépenser (plafond − crédits déjà consommés ce mois-ci avant aujourd'hui) / jours restants
   dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
@@ -35,7 +38,15 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   coup d'envoi). Ses cotes et ses scores continuent d'être demandés : dès qu'un résultat revient, il est de nouveau
   ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
   `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel ;
-- `gamblingtool.db` : la base SQLite.
+- `gamblingtool.db` : la base SQLite ;
+- `logs/` : les journaux, un fichier par jour (heure de Paris) et par programme, `collector-2026-12-04.log` pour le
+  collecteur et `app-2026-12-04.log` pour les passes lancées depuis l'interface. Chaque passe y note son début, chaque
+  appel à The Odds API (chemin, statut, durée, coût, quota restant), son bilan, les trous de collecte et, en cas
+  d'échec, l'erreur complète. Un fichier qui atteint 5 Mo continue dans `….1.log` ; les fichiers de plus de 30 jours
+  sont supprimés. La clé API n'y apparaît jamais, même dans les adresses des appels.
+
+Codes de sortie du collecteur : 0 succès, 1 erreur de The Odds API, 2 clé absente, 3 passe déjà en cours,
+4 ligne de commande invalide, 5 erreur inattendue (détails dans le journal).
 
 ## Stratégies automatiques
 

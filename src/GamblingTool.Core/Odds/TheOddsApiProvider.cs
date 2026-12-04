@@ -2,14 +2,16 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GamblingTool.Core.Logging;
 
 namespace GamblingTool.Core.Odds;
 
 /// <summary>
 /// The Odds API v4 client. Odds are requested for region "fr", market "h2h", decimal format.
-/// The API key travels as a query parameter and must never appear in messages or logs.
+/// The API key travels as a query parameter and must never appear in messages or logs: each call is logged with its
+/// query without the key.
 /// </summary>
-internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOddsProvider
+internal sealed class TheOddsApiProvider(HttpClient http, string apiKey, IAppLog log) : IOddsProvider
 {
     public static readonly Uri DefaultBaseAddress = new("https://api.the-odds-api.com/v4/");
 
@@ -103,11 +105,12 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
     private async Task<T> GetAsync<T>(
         string path, IEnumerable<(string Name, string Value)> query, CancellationToken cancellationToken)
     {
-        var parameters = query.Prepend((Name: "apiKey", Value: apiKey))
-            .Select(p => $"{p.Name}={Uri.EscapeDataString(p.Value)}");
-        var relative = $"{path}?{string.Join('&', parameters)}";
+        var parameters = query.Select(p => $"{p.Name}={Uri.EscapeDataString(p.Value)}").ToList();
+        var shown = parameters.Count == 0 ? path : $"{path}?{string.Join('&', parameters)}";
+        var relative = $"{path}?{string.Join('&', parameters.Prepend($"apiKey={Uri.EscapeDataString(apiKey)}"))}";
 
         LastQuota = null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try
         {
@@ -116,12 +119,25 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
         catch (HttpRequestException ex)
         {
             // Rebuild the message: never let the request URL (which carries the key) leak.
+            log.Warning($"GET {shown} : injoignable ({ex.HttpRequestError}).");
             throw new OddsProviderException($"The Odds API is unreachable ({path}): {ex.HttpRequestError}.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            log.Warning($"GET {shown} : pas de réponse dans le délai ({http.Timeout.TotalSeconds:0} s).");
+            throw new OddsProviderException($"The Odds API did not answer in time ({path}).");
         }
 
         using (response)
         {
             LastQuota = ReadQuota(response);
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            var status = $"{(int)response.StatusCode} {response.ReasonPhrase}";
+            var quota = LastQuota is { } q
+                ? $", coût {Show(q.Last)}, utilisés {Show(q.Used)}, restants {Show(q.Remaining)}"
+                : "";
+            log.Write(response.IsSuccessStatusCode ? LogLevel.Info : LogLevel.Warning,
+                $"GET {shown} : {status} en {elapsed:0} ms{quota}.");
             if (!response.IsSuccessStatusCode)
             {
                 throw new OddsProviderException(
@@ -136,10 +152,13 @@ internal sealed class TheOddsApiProvider(HttpClient http, string apiKey) : IOdds
             }
             catch (JsonException ex)
             {
+                log.Warning($"GET {shown} : JSON illisible ({ex.Message}).");
                 throw new OddsProviderException($"The Odds API returned unreadable JSON on {path}.", ex);
             }
         }
     }
+
+    private static string Show(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "?";
 
     private sealed record SportDto(string Key, string? Group, string? Title, bool Active, bool HasOutrights);
 

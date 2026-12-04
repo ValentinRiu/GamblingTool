@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace GamblingTool.Core.Configuration;
@@ -41,6 +42,25 @@ public sealed record AppSettings
 
         using var stream = File.OpenRead(path);
         return JsonSerializer.Deserialize<AppSettings>(stream, Json) ?? new AppSettings();
+    }
+
+    /// <summary>
+    /// Writes the API key into the settings file, creating it if needed and keeping every other setting as it is.
+    /// </summary>
+    public static void SaveApiKey(string path, string apiKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        var existing = File.Exists(path) ? File.ReadAllText(path) : "";
+        var root = !string.IsNullOrWhiteSpace(existing)
+            ? JsonNode.Parse(existing, documentOptions: new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            }) as JsonObject ?? new JsonObject()
+            : new JsonObject();
+        root[nameof(ApiKey)] = apiKey.Trim();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, root.ToJsonString(Json));
     }
 
     public void Save(string path)

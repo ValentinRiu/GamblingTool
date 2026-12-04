@@ -5,6 +5,7 @@ using GamblingTool.App.ViewModels;
 using GamblingTool.App.Views;
 using GamblingTool.Core;
 using GamblingTool.Core.Configuration;
+using GamblingTool.Core.Logging;
 
 namespace GamblingTool.App;
 
@@ -26,12 +27,19 @@ public partial class App : Application
                 ClosingOddsEnabled = settings.ClosingOddsEnabled,
                 SportExclusionThreshold = settings.SportExclusionThreshold,
                 ManualBookmaker = settings.ManualBookmaker,
+                // Passes run from the interface are logged next to the collector's, in their own files.
+                Log = new FileLog(paths.LogsDirectory, "app"),
             });
 
-            var viewModel = new MainWindowViewModel(core);
+            var viewModel = new MainWindowViewModel(core, saveApiKey: key => AppSettings.SaveApiKey(paths.SettingsPath, key),
+                settingsPath: paths.SettingsPath);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) => core.Dispose();
             viewModel.Refresh();
+            if (!core.HasApiKey)
+            {
+                viewModel.ApiKey.Open(firstRun: true);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

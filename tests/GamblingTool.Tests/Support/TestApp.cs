@@ -1,4 +1,5 @@
 using GamblingTool.Core;
+using GamblingTool.Core.Logging;
 using GamblingTool.Core.Strategies;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
@@ -22,8 +23,9 @@ internal sealed class TestApp : IDisposable
         int? monthlyCreditCap = null, bool closingOddsEnabled = false,
         int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold,
         IReadOnlyList<TestStrategy>? strategies = null, StrategyCatalog? catalog = null,
-        string manualBookmaker = "winamax_fr")
+        string manualBookmaker = "winamax_fr", IAppLog? log = null)
     {
+        _log = log;
         _catalog = catalog;
         _manualBookmaker = manualBookmaker;
         _sportExclusionThreshold = sportExclusionThreshold;
@@ -54,6 +56,7 @@ internal sealed class TestApp : IDisposable
     }
 
     private readonly string? _apiKey;
+    private readonly IAppLog? _log;
 
     public string DatabasePath => Path.Combine(_directory, "test.db");
     private readonly int? _monthlyCreditCap;
@@ -77,6 +80,7 @@ internal sealed class TestApp : IDisposable
         SportExclusionThreshold = _sportExclusionThreshold,
         StrategyCatalog = _catalog,
         ManualBookmaker = _manualBookmaker,
+        Log = _log,
     });
 
     /// <summary>The app after a morning pass of the standard scenario.</summary>

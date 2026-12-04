@@ -14,15 +14,30 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly GamblingToolApp _core;
     private readonly TimeProvider _time;
 
-    public MainWindowViewModel(GamblingToolApp core, TimeProvider? time = null)
+    /// <param name="saveApiKey">Writes an API key entered by the user into settings.json.</param>
+    /// <param name="settingsPath">Where settings.json is, shown to the user.</param>
+    public MainWindowViewModel(GamblingToolApp core, TimeProvider? time = null, Action<string>? saveApiKey = null,
+        string settingsPath = "settings.json")
     {
         _core = core;
         _time = time ?? TimeProvider.System;
+        ApiKey = new ApiKeyViewModel(core, saveApiKey ?? (_ => { }), settingsPath, notice =>
+        {
+            CollectorMessage = notice ?? "";
+            CollectorMessageIsError = false;
+        });
         BetSlip = new BetSlipViewModel(core.PlaceBet, Refresh);
         Strategies = new StrategiesViewModel(core, LoadAccount);
         Comparison = new ComparisonViewModel(core);
         Exports = new ExportsViewModel(core);
     }
+
+    /// <summary>The prompt for The Odds API key.</summary>
+    public ApiKeyViewModel ApiKey { get; }
+
+    /// <summary>Opens the API key prompt, to enter or change the key.</summary>
+    [RelayCommand]
+    private void ChangeApiKey() => ApiKey.Open(firstRun: !_core.HasApiKey);
 
     /// <summary>CSV exports, in the "Comparatif" tab.</summary>
     public ExportsViewModel Exports { get; }
@@ -268,8 +283,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         catch (MissingApiKeyException)
         {
-            CollectorMessage = "Aucune clé The Odds API : renseignez « ApiKey » dans settings.json.";
+            CollectorMessage = "Aucune clé The Odds API : saisissez-la pour lancer une passe.";
             CollectorMessageIsError = true;
+            ApiKey.Open(firstRun: true);
         }
         catch (CollectorBusyException)
         {

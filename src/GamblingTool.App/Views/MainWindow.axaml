@@ -51,6 +51,7 @@
     </Style>
   </Window.Styles>
 
+  <Grid>
   <TabControl Padding="0">
   <TabItem Header="Paris">
   <!-- Left: upcoming events. Right: bet slip and open bets (top), balance panel (bottom). -->
@@ -66,7 +67,7 @@
 
       <!-- Collector: state of the last run and a button to run a pass now. -->
       <Border DockPanel.Dock="Bottom" Classes="panel" Margin="0,8,0,0" Padding="10,8">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding CollectorStatus}" Classes.error="{Binding CollectorFailed}"
                        TextWrapping="Wrap" />
@@ -76,6 +77,9 @@
           <Button Grid.Column="1" Content="Lancer une passe" Command="{Binding RunCollectorCommand}"
                   VerticalAlignment="Center" Margin="12,0,0,0"
                   ToolTip.Tip="Capture du matin si elle manque, scores et règlements, dans la limite du budget de crédits." />
+          <Button Grid.Column="2" Content="Clé API…" Command="{Binding ChangeApiKeyCommand}"
+                  VerticalAlignment="Center" Margin="8,0,0,0"
+                  ToolTip.Tip="Saisir ou changer la clé The Odds API." />
         </Grid>
       </Border>
 
@@ -525,4 +529,28 @@
     </DockPanel>
   </TabItem>
   </TabControl>
+
+  <!-- The Odds API key prompt: over the whole window, at start-up when no key is configured or on demand. -->
+  <Border Background="#99000000" IsVisible="{Binding ApiKey.IsOpen}">
+    <Border Classes="panel" Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+            Width="560" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="title" Text="Clé The Odds API" />
+        <TextBlock TextWrapping="Wrap" IsVisible="{Binding ApiKey.IsFirstRun}"
+                   Text="Aucune clé n'est configurée. Le collecteur en a besoin pour récupérer les cotes et les résultats. Une clé gratuite (500 crédits par mois) s'obtient sur the-odds-api.com." />
+        <TextBlock TextWrapping="Wrap" IsVisible="{Binding !ApiKey.IsFirstRun}"
+                   Text="La nouvelle clé remplace l'actuelle, pour l'interface comme pour le collecteur planifié." />
+        <TextBox Text="{Binding ApiKey.Key}" Watermark="Collez votre clé ici" FontFamily="monospace" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                   Text="{Binding ApiKey.SettingsPath, StringFormat='Elle sera enregistrée dans {0}, sur ce PC uniquement. Elle est vérifiée par un appel gratuit et n’apparaît jamais dans les journaux.'}" />
+        <TextBlock Text="{Binding ApiKey.Message}" TextWrapping="Wrap" IsVisible="{Binding ApiKey.HasMessage}"
+                   Classes.error="{Binding ApiKey.MessageIsError}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Content="Plus tard" Command="{Binding ApiKey.CloseCommand}" />
+          <Button Content="Enregistrer" Classes="accent" IsDefault="True" Command="{Binding ApiKey.SaveCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Border>
+  </Grid>
 </Window>

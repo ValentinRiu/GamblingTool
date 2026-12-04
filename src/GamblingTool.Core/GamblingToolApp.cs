@@ -1,4 +1,5 @@
 using GamblingTool.Core.Export;
+using GamblingTool.Core.Logging;
 using GamblingTool.Core.Odds;
 using GamblingTool.Core.Storage;
 using GamblingTool.Core.Strategies;
@@ -38,7 +39,25 @@ public sealed class GamblingToolOptions
 
     /// <summary>The strategy classes strategies can use; defaults to every strategy of the Core assembly.</summary>
     public StrategyCatalog? StrategyCatalog { get; init; }
+
+    /// <summary>Where passes and API calls are logged; the API key is always masked. Null logs nothing.</summary>
+    public IAppLog? Log { get; init; }
 }
+
+/// <summary>Outcome of <see cref="GamblingToolApp.CheckApiKeyAsync"/>.</summary>
+public enum ApiKeyCheckStatus
+{
+    /// <summary>The Odds API accepted the key.</summary>
+    Valid,
+
+    /// <summary>The Odds API refused the key (401).</summary>
+    Rejected,
+
+    /// <summary>The key could not be checked: network down, API unavailable…</summary>
+    Unchecked,
+}
+
+public sealed record ApiKeyCheck(ApiKeyCheckStatus Status, string? Detail = null);
 
 /// <summary>Running a collector pass requires an API key and none is configured.</summary>
 public sealed class MissingApiKeyException()
@@ -79,8 +98,10 @@ public sealed class GamblingToolApp : IDisposable
 
     private readonly GamblingStore _store;
     private readonly TimeProvider _time;
-    private readonly HttpClient? _http;
-    private readonly IOddsProvider? _provider;
+    private readonly HttpClient _http;
+    private readonly IAppLog _log;
+    private volatile string? _apiKey;
+    private volatile IOddsProvider? _provider;
     private readonly int? _monthlyCreditCap;
     private readonly string _lockPath;
     private readonly bool _closingOddsEnabled;
@@ -101,20 +122,59 @@ public sealed class GamblingToolApp : IDisposable
             : options.ManualBookmaker);
         _catalog = options.StrategyCatalog ?? StrategyCatalog.CreateDefault();
 
+        _log = new RedactingLog(options.Log ?? NullLog.Instance, () => [_apiKey]);
+        _http = options.HttpHandler is null
+            ? new HttpClient()
+            : new HttpClient(options.HttpHandler, disposeHandler: false);
+        _http.BaseAddress = options.OddsApiBaseAddress ?? TheOddsApiProvider.DefaultBaseAddress;
+        _http.Timeout = TimeSpan.FromSeconds(30);
         if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            _http = options.HttpHandler is null
-                ? new HttpClient()
-                : new HttpClient(options.HttpHandler, disposeHandler: false);
-            _http.BaseAddress = options.OddsApiBaseAddress ?? TheOddsApiProvider.DefaultBaseAddress;
-            _http.Timeout = TimeSpan.FromSeconds(30);
-            _provider = new TheOddsApiProvider(_http, options.ApiKey);
+            SetApiKey(options.ApiKey);
         }
     }
 
     public static GamblingToolApp Create(GamblingToolOptions options) => new(options);
 
     // ---- Commands ----
+
+    /// <summary>Whether an API key is set, i.e. collector passes can run.</summary>
+    public bool HasApiKey => _provider is not null;
+
+    /// <summary>Uses this The Odds API key from now on (after the user entered it, for example).</summary>
+    public void SetApiKey(string apiKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        var key = apiKey.Trim();
+        _apiKey = key;
+        _provider = new TheOddsApiProvider(_http, key, _log);
+    }
+
+    /// <summary>
+    /// Checks a key with the sports list, a call that costs no credit. Nothing is recorded but the log line.
+    /// </summary>
+    public async Task<ApiKeyCheck> CheckApiKeyAsync(string apiKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        var key = apiKey.Trim();
+        var log = new RedactingLog(_log, () => [key]);
+        try
+        {
+            await new TheOddsApiProvider(_http, key, log).GetSportsAsync(cancellationToken);
+            log.Info("Clé API vérifiée : acceptée.");
+            return new ApiKeyCheck(ApiKeyCheckStatus.Valid);
+        }
+        catch (OddsProviderException ex) when (ex.StatusCode == 401)
+        {
+            log.Warning("Clé API vérifiée : refusée par The Odds API.");
+            return new ApiKeyCheck(ApiKeyCheckStatus.Rejected, ex.Message);
+        }
+        catch (OddsProviderException ex)
+        {
+            log.Warning($"Clé API non vérifiée : {ex.Message}");
+            return new ApiKeyCheck(ApiKeyCheckStatus.Unchecked, ex.Message);
+        }
+    }
 
     /// <summary>
     /// Runs one collector pass. It works from the recorded state, not from the time of day, so it can run at any
@@ -137,17 +197,41 @@ public sealed class GamblingToolApp : IDisposable
     /// </summary>
     public async Task<CollectorPassResult> RunCollectorPassAsync(CancellationToken cancellationToken = default)
     {
-        var provider = _provider ?? throw new MissingApiKeyException();
-        using var passLock = AcquirePassLock();
+        if (_provider is not { } provider)
+        {
+            _log.Error("Passe refusée : aucune clé The Odds API configurée.");
+            throw new MissingApiKeyException();
+        }
+        IDisposable passLock;
+        try
+        {
+            passLock = AcquirePassLock();
+        }
+        catch (CollectorBusyException ex)
+        {
+            _log.Warning($"Passe refusée : {ex.Message}");
+            throw;
+        }
+        using var _ = passLock;
 
         var now = _time.GetUtcNow();
         var runId = _store.StartRun(now, _closingOddsEnabled);
+        _log.Info($"Passe {runId} démarrée (clôtures {(_closingOddsEnabled ? "activées" : "désactivées")}).");
         var usedBefore = _store.GetCreditUsage(_monthlyCreditCap, now).UsedToday;
         try
         {
             var result = await RunPassAsync(provider, now, usedBefore, runId, cancellationToken);
             _store.FinishRun(runId, _time.GetUtcNow(), CollectorRunOutcome.Succeeded, null, result.CreditsSpent,
                 result.Credits);
+            _log.Info($"Passe {runId} réussie : {result.EventsSeen} événements, {result.SnapshotsCaptured} captures " +
+                $"du matin, {result.ClosingSnapshots} clôtures, {result.ScoreCalls} appels de scores, " +
+                $"{result.CreditsSpent} crédits dépensés ({result.Credits.UsedToday}/{result.Credits.DayBudget} " +
+                $"aujourd'hui, {result.Credits.UsedThisMonth}/{result.Credits.MonthlyCap} ce mois-ci).");
+            foreach (var gap in result.NewGaps)
+            {
+                _log.Warning($"Trou de collecte {gap.Kind} : " + string.Join(" · ",
+                    new[] { gap.SportKey, gap.EventId, gap.Detail }.Where(p => p is not null)));
+            }
             return result;
         }
         catch (Exception ex)
@@ -155,6 +239,7 @@ public sealed class GamblingToolApp : IDisposable
             var credits = _store.GetCreditUsage(_monthlyCreditCap, now);
             _store.FinishRun(runId, _time.GetUtcNow(), CollectorRunOutcome.Failed, ex.Message,
                 credits.UsedToday - usedBefore, credits);
+            _log.Error($"Passe {runId} en échec", ex);
             throw;
         }
     }
@@ -749,5 +834,5 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Every stored snapshot of an event, oldest first, all bookmakers.</summary>
     public IReadOnlyList<OddsSnapshot> GetOddsHistory(string eventId) => _store.GetOddsHistory(eventId);
 
-    public void Dispose() => _http?.Dispose();
+    public void Dispose() => _http.Dispose();
 }
