@@ -73,6 +73,16 @@ Dans l'onglet Paris, le sélecteur de compte affiche n'importe quel compte (« i
 décochée) ; seul le compte Manuel accepte des paris à la main. La courbe montre les gains et pertes du cycle en cours : elle part de 0 €, bouge à chaque pari réglé (gain moins
 mise) et passe en rouge sous 0, en vert au-dessus.
 
+## Comparatif des comptes
+
+L'onglet **Comparatif** met tous les comptes côte à côte, sur tous leurs cycles, triables par colonne : paris (en
+cours, gagnés / perdus / remboursés), taux de réussite = gagnés / (gagnés + perdus), mises, ROI = (gains − mises) /
+mises des paris réglés, résultat net = solde + mises en cours − total rechargé, cycles de 100 € consommés (cycle en
+cours compris), et écart avec la clôture = moyenne de (cote obtenue / cote de clôture − 1) sur les paris qui ont une
+cote de clôture (pour un combiné : produit des cotes obtenues / produit des cotes de clôture, toutes ses sélections
+devant en avoir une). Un écart positif signifie que le compte prend de meilleures cotes que le marché juste avant le
+match.
+
 ## Commandes
 
 ```bash

@@ -672,6 +672,15 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Every account with the state of its open cycle; the manual account comes first.</summary>
     public IReadOnlyList<AccountSummary> GetAccounts() => _store.GetAccounts();
 
+    /// <summary>
+    /// Every account side by side (manual first, then strategies): ROI, bets, win rate, cycles used, net result and
+    /// average gap with the closing odds. See <see cref="AccountComparison"/> for the formulas.
+    /// </summary>
+    public IReadOnlyList<AccountComparison> GetAccountComparison() =>
+        _store.GetAccounts()
+            .Select(a => AccountComparison.Of(a, _store.GetBets(a.Id, null), _store.GetCycles(a.Id).Count))
+            .ToList();
+
     public AccountSummary? GetAccount(long accountId) => _store.GetAccount(accountId);
 
     /// <summary>The "Manuel" account, created with its first 100 € cycle on first start.</summary>

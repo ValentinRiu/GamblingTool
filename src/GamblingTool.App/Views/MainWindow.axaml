@@ -451,5 +451,55 @@
       </Grid>
     </Grid>
   </TabItem>
+
+  <!-- Comparison: every account side by side; click a header to sort. -->
+  <TabItem Header="Comparatif">
+    <DockPanel Margin="12,4,12,12" DataContext="{Binding Comparison}" x:DataType="vm:ComparisonViewModel">
+      <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+        <TextBlock Text="Comparatif des comptes" Classes="title" Margin="0" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                   Text="Tous les cycles de chaque compte. Réussite : gagnés / (gagnés + perdus). ROI : (gains − mises) / mises des paris réglés. Écart clôture : moyenne de (cote obtenue / cote de clôture − 1) sur les paris qui ont une cote de clôture (leur nombre entre parenthèses) ; positif = mieux que le marché juste avant le match. Cliquez sur un en-tête pour trier." />
+        <CheckBox Content="Masquer les comptes inactifs" IsChecked="{Binding HideInactive}" />
+      </StackPanel>
+      <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" CanUserSortColumns="True" CanUserResizeColumns="True"
+                GridLinesVisibility="Horizontal" HeadersVisibility="Column">
+        <DataGrid.Columns>
+            <DataGridTextColumn Header="Compte" Binding="{Binding Name}" SortMemberPath="Name" Width="*" />
+            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" SortMemberPath="Kind" Width="Auto" />
+            <DataGridTextColumn Header="État" Binding="{Binding State}" SortMemberPath="State" Width="Auto" />
+            <DataGridTextColumn Header="Paris" Binding="{Binding BetCount}" SortMemberPath="BetCount" Width="Auto" />
+            <DataGridTextColumn Header="En cours" Binding="{Binding OpenBetCount}" SortMemberPath="OpenBetCount" Width="Auto" />
+            <DataGridTextColumn Header="G / P / R" Binding="{Binding Record}" SortMemberPath="WonCount" Width="Auto" />
+            <DataGridTextColumn Header="Réussite" Binding="{Binding WinRate}" SortMemberPath="WinRateValue" Width="Auto" />
+            <DataGridTextColumn Header="Misé" Binding="{Binding TotalStaked}" SortMemberPath="TotalStakedValue" Width="Auto" />
+            <DataGridTemplateColumn Header="ROI" SortMemberPath="RoiValue" Width="Auto">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:ComparisonRowViewModel">
+                  <TextBlock Text="{Binding Roi}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0"
+                             Classes.won="{Binding RoiPositive}" Classes.lost="{Binding RoiNegative}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Résultat net" SortMemberPath="NetResultValue" Width="Auto">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:ComparisonRowViewModel">
+                  <TextBlock Text="{Binding NetResult}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0"
+                             Classes.won="{Binding NetPositive}" Classes.lost="{Binding NetNegative}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Cycles" Binding="{Binding CycleCount}" SortMemberPath="CycleCount" Width="Auto" />
+            <DataGridTemplateColumn Header="Écart clôture (paris)" SortMemberPath="ClosingLineValueValue" Width="Auto">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:ComparisonRowViewModel">
+                  <TextBlock Text="{Binding ClosingLineValue}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0"
+                             Classes.won="{Binding ClvPositive}" Classes.lost="{Binding ClvNegative}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </DockPanel>
+  </TabItem>
   </TabControl>
 </Window>

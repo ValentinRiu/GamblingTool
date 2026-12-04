@@ -20,7 +20,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _time = time ?? TimeProvider.System;
         BetSlip = new BetSlipViewModel(core.PlaceBet, Refresh);
         Strategies = new StrategiesViewModel(core, LoadAccount);
+        Comparison = new ComparisonViewModel(core);
     }
+
+    /// <summary>The "Comparatif" tab.</summary>
+    public ComparisonViewModel Comparison { get; }
 
     public BetSlipViewModel BetSlip { get; }
 
@@ -144,6 +148,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         LoadAccount();
         LoadCollectorStatus();
         Strategies.Load();
+        Comparison.Load();
 
         var selectedKey = SelectedSport?.Key;
         Sports.Clear();
