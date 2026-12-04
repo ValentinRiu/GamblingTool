@@ -83,6 +83,27 @@ cote de clôture (pour un combiné : produit des cotes obtenues / produit des co
 devant en avoir une). Un écart positif signifie que le compte prend de meilleures cotes que le marché juste avant le
 match.
 
+## Exports et analyse
+
+En bas de l'onglet **Comparatif**, **Exports CSV** enregistre les paris (une ligne par sélection, avec le match, la
+cote, la cote de clôture et le résultat) ou toutes les cotes collectées (une ligne par capture, bookmaker et issue,
+avec le résultat de l'issue), sur une période en jours de Paris. Le format **Excel** (point-virgule, virgule décimale,
+heures de Paris) s'ouvre directement dans Excel en français ; le format **Standard** (virgule, point décimal, heures
+UTC) convient à Python, R ou un tableur en anglais.
+
+Le collecteur sait aussi exporter, pour automatiser :
+
+```bash
+dotnet run --project src/GamblingTool.Collector -- export bets paris.csv --from 2026-12-01 --to 2026-12-31 --format excel
+```
+
+```bash
+dotnet run --project src/GamblingTool.Collector -- export odds cotes.csv --from 2026-12-01
+```
+
+Le schéma de la base SQLite, les colonnes des exports et des exemples de requêtes d'analyse (SQL, Python) sont
+décrits dans [docs/schema.md](docs/schema.md).
+
 ## Commandes
 
 ```bash

@@ -452,9 +452,31 @@
     </Grid>
   </TabItem>
 
-  <!-- Comparison: every account side by side; click a header to sort. -->
+  <!-- Comparison: every account side by side; click a header to sort. CSV exports below. -->
   <TabItem Header="Comparatif">
-    <DockPanel Margin="12,4,12,12" DataContext="{Binding Comparison}" x:DataType="vm:ComparisonViewModel">
+    <DockPanel Margin="12,4,12,12">
+    <Border DockPanel.Dock="Bottom" Classes="panel" Margin="0,12,0,0" DataContext="{Binding Exports}"
+            x:DataType="vm:ExportsViewModel">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Exports CSV" Classes="title" Margin="0" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                   Text="Paris : une ligne par sélection (compte, cycle, mise, cote figée, capture, événement, issue, statuts, gain, cote de clôture). Cotes : une ligne par capture, bookmaker et issue, avec le type de capture et le résultat. Période en jours, heure de Paris, bornes comprises ; vide = sans limite. Colonnes et schéma : docs/schema.md." />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="Du" VerticalAlignment="Center" />
+          <CalendarDatePicker SelectedDate="{Binding From}" Watermark="début" Width="150"
+                              SelectedDateFormat="Custom" CustomDateFormatString="dd/MM/yyyy" />
+          <TextBlock Text="au" VerticalAlignment="Center" />
+          <CalendarDatePicker SelectedDate="{Binding To}" Watermark="aujourd'hui" Width="150"
+                              SelectedDateFormat="Custom" CustomDateFormatString="dd/MM/yyyy" />
+          <ComboBox ItemsSource="{Binding Formats}" SelectedIndex="{Binding FormatIndex}" Width="400" />
+          <Button Content="Exporter les paris…" Command="{Binding ExportBetsCommand}" />
+          <Button Content="Exporter les cotes…" Command="{Binding ExportOddsCommand}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding MessageIsError}"
+                   IsVisible="{Binding HasMessage}" />
+      </StackPanel>
+    </Border>
+    <DockPanel DataContext="{Binding Comparison}" x:DataType="vm:ComparisonViewModel">
       <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
         <TextBlock Text="Comparatif des comptes" Classes="title" Margin="0" />
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
@@ -499,6 +521,7 @@
             </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
+    </DockPanel>
     </DockPanel>
   </TabItem>
   </TabControl>

@@ -18,11 +18,14 @@ public sealed class AccountComparisonTests
 
     private static DateTimeOffset Utc(int hour, int minute = 0) => new(2026, 12, 2, hour, minute, 0, TimeSpan.Zero);
 
-    [Fact]
-    public async Task The_comparison_gives_roi_bets_win_rate_cycles_net_result_and_closing_line_value_per_account()
+    /// <summary>
+    /// The known data set: a strategy all in on Lyon (lost, refilled) and three manual bets, with closing captures
+    /// before each Ligue 1 kick-off and the results at 23:00.
+    /// </summary>
+    internal static async Task<TestApp> KnownBetsAsync()
     {
         // The strategy stakes everything on Lyon at 5.20; it loses and the account refills (2 cycles).
-        using var t = new TestApp(closingOddsEnabled: true, strategies:
+        var t = new TestApp(closingOddsEnabled: true, strategies:
         [
             new TestStrategy(new StrategyDefinition("Tapis", "OddsGap", Staking.FixedAmount(100),
                 StrategyParameters.Of(("MinOdds", 3), ("MinGap", 0.5m))), "winamax_fr"),
@@ -48,6 +51,14 @@ public sealed class AccountComparisonTests
             .AnswerFixture("/v4/sports/soccer_france_ligue_one/scores", "scores_soccer_france_ligue_one_final.json");
         t.Clock.SetUtcNow(Utc(23, 0));
         await t.App.RunCollectorPassAsync(Ct);
+
+        return t;
+    }
+
+    [Fact]
+    public async Task The_comparison_gives_roi_bets_win_rate_cycles_net_result_and_closing_line_value_per_account()
+    {
+        using var t = await KnownBetsAsync();
 
         var rows = t.App.GetAccountComparison();
         Assert.Equal(["Manuel", "Tapis · winamax_fr"], rows.Select(r => r.Name));

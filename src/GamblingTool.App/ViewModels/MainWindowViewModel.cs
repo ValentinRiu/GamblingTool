@@ -21,7 +21,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         BetSlip = new BetSlipViewModel(core.PlaceBet, Refresh);
         Strategies = new StrategiesViewModel(core, LoadAccount);
         Comparison = new ComparisonViewModel(core);
+        Exports = new ExportsViewModel(core);
     }
+
+    /// <summary>CSV exports, in the "Comparatif" tab.</summary>
+    public ExportsViewModel Exports { get; }
 
     /// <summary>The "Comparatif" tab.</summary>
     public ComparisonViewModel Comparison { get; }

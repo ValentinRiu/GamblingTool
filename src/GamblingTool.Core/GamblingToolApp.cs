@@ -1,3 +1,4 @@
+using GamblingTool.Core.Export;
 using GamblingTool.Core.Odds;
 using GamblingTool.Core.Storage;
 using GamblingTool.Core.Strategies;
@@ -468,6 +469,30 @@ public sealed class GamblingToolApp : IDisposable
     /// exactly 100 €. Refused otherwise.
     /// </summary>
     public RefillResult Refill(long accountId) => _store.Refill(accountId, _time.GetUtcNow());
+
+    // ---- Exports ----
+
+    /// <summary>
+    /// Writes the bets placed in the period as CSV, one line per selection (an accumulator gives one line per
+    /// selection, the bet columns repeated). Returns the number of lines, header excluded. Columns: docs/schema.md.
+    /// </summary>
+    public int ExportBets(TextWriter writer, ExportPeriod period, CsvFormat format = CsvFormat.Standard) =>
+        Exports.WriteBets(_store, writer, period, format);
+
+    /// <summary>
+    /// Writes the odds captured in the period as CSV, one line per capture, bookmaker and outcome, with the
+    /// capture kind and the event's result. Returns the number of lines, header excluded. Columns: docs/schema.md.
+    /// </summary>
+    public int ExportOdds(TextWriter writer, ExportPeriod period, CsvFormat format = CsvFormat.Standard) =>
+        Exports.WriteOdds(_store, writer, period, format);
+
+    /// <summary>Writes an export to a file, in the encoding of its format. Returns the number of lines.</summary>
+    public int ExportToFile(string path, ExportKind kind, ExportPeriod period, CsvFormat format = CsvFormat.Standard)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using var writer = new StreamWriter(path, append: false, CsvWriter.EncodingFor(format));
+        return kind == ExportKind.Bets ? ExportBets(writer, period, format) : ExportOdds(writer, period, format);
+    }
 
     // ---- Strategies ----
 

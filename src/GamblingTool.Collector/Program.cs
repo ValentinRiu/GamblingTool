@@ -1,13 +1,26 @@
 using GamblingTool.Core;
 using GamblingTool.Core.Configuration;
+using GamblingTool.Core.Export;
 using GamblingTool.Core.Odds;
 
 // GamblingTool collector: runs one pass (morning odds, scores, settlement) within the day's credit budget.
 // It works from the recorded state: run it at any time, as often as wanted; it only does what is left to do.
-// Exit codes: 0 success, 1 provider error, 2 missing API key, 3 another pass already running.
+// "export bets|odds <file> [--from yyyy-mm-dd] [--to yyyy-mm-dd] [--format standard|excel]" writes a CSV export
+// instead (days in Paris time, both included).
+// Exit codes: 0 success, 1 provider error, 2 missing API key, 3 another pass already running, 4 bad command line.
 
 var paths = AppPaths.Default();
 var settings = AppSettings.Load(paths.SettingsPath);
+
+if (args.Length > 0)
+{
+    if (args[0] != "export")
+    {
+        Console.Error.WriteLine($"Commande inconnue « {args[0]} ». {ExportCommand.Usage}");
+        return 4;
+    }
+    return ExportCommand.Run(args[1..], paths, settings);
+}
 
 if (string.IsNullOrWhiteSpace(settings.ApiKey))
 {
