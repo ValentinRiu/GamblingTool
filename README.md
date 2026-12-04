@@ -46,7 +46,7 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   sont supprimés. La clé API n'y apparaît jamais, même dans les adresses des appels.
 
 Codes de sortie du collecteur : 0 succès, 1 erreur de The Odds API, 2 clé absente, 3 passe déjà en cours,
-4 ligne de commande invalide, 5 erreur inattendue (détails dans le journal).
+4 ligne de commande invalide, 5 erreur inattendue (détails dans le journal), 6 droits administrateur requis.
 
 ## Stratégies automatiques
 
@@ -115,7 +115,32 @@ dotnet run --project src/GamblingTool.Collector -- export odds cotes.csv --from 
 Le schéma de la base SQLite, les colonnes des exports et des exemples de requêtes d'analyse (SQL, Python) sont
 décrits dans [docs/schema.md](docs/schema.md).
 
-## Commandes
+## Installation sur Windows
+
+La procédure pas à pas est dans [docs/installation-windows.md](docs/installation-windows.md) : publier les exe
+autonomes, les copier, saisir la clé API, puis créer la tâche planifiée du collecteur.
+
+```bash
+dotnet publish src/GamblingTool.Collector -p:PublishProfile=win-x64
+```
+
+```bash
+dotnet publish src/GamblingTool.App -p:PublishProfile=win-x64
+```
+
+Les exe autonomes (win-x64, sans .NET à installer) arrivent dans `publish/win-x64/`.
+
+Commandes du collecteur :
+
+- `GamblingTool.Collector` ou `GamblingTool.Collector run` : une passe ;
+- `GamblingTool.Collector install` (terminal administrateur) : crée ou remplace la tâche « GamblingTool Collecteur » du
+  Planificateur de tâches, qui lance une passe au démarrage de Windows, chaque matin à 08:01 et toutes les 30 minutes,
+  même sans session ouverte, rattrape les démarrages manqués et réveille l'ordinateur ;
+- `GamblingTool.Collector uninstall` (terminal administrateur) : retire cette tâche ;
+- `GamblingTool.Collector export …` : exports CSV (voir plus haut) ;
+- `--home <dossier>`, avec toute commande : dossier des données (par défaut `%AppData%/GamblingTool`).
+
+## Commandes de développement
 
 ```bash
 dotnet build

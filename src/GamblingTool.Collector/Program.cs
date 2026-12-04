@@ -4,16 +4,40 @@ using GamblingTool.Core.Export;
 using GamblingTool.Core.Logging;
 using GamblingTool.Core.Odds;
 
-// GamblingTool collector: runs one pass (morning odds, scores, settlement) within the day's credit budget.
-// It works from the recorded state: run it at any time, as often as wanted; it only does what is left to do.
-// "export bets|odds <file> [--from yyyy-mm-dd] [--to yyyy-mm-dd] [--format standard|excel]" writes a CSV export
-// instead (days in Paris time, both included).
+// GamblingTool collector. Commands:
+//   (none) or "run": one pass (morning odds, scores, settlement, closings, strategies) within the day's credit
+//     budget. It works from the recorded state: run it at any time, as often as wanted; it only does what is left.
+//   "export bets|odds <file> [--from yyyy-mm-dd] [--to yyyy-mm-dd] [--format standard|excel]": a CSV export (days
+//     in Paris time, both included).
+//   "install" / "uninstall": creates (or replaces) / removes the Windows Task Scheduler task that runs passes at
+//     start-up, every morning and every 30 minutes. Needs an administrator terminal.
+//   "--home <folder>", with any command: the data folder (default %AppData%/GamblingTool); the task passes it.
 // Everything it prints also goes to %AppData%/GamblingTool/logs/collector-<day>.log (one file per day, 30 days
 // kept), with each API call; the API key is masked.
 // Exit codes: 0 success, 1 provider error, 2 missing API key, 3 another pass already running, 4 bad command line,
-// 5 unexpected error (details in the log).
+// 5 unexpected error (details in the log), 6 administrator rights needed.
 
 var paths = AppPaths.Default();
+var home = Array.IndexOf(args, "--home");
+if (home >= 0)
+{
+    if (home + 1 >= args.Length || string.IsNullOrWhiteSpace(args[home + 1]))
+    {
+        Console.Error.WriteLine("--home attend un dossier.");
+        return 4;
+    }
+    paths = new AppPaths(args[home + 1]);
+    args = [.. args[..home], .. args[(home + 2)..]];
+}
+if (args is ["run", ..])
+{
+    if (args.Length > 1)
+    {
+        Console.Error.WriteLine($"run ne prend pas d'argument (reçu « {args[1]} »).");
+        return 4;
+    }
+    args = [];
+}
 AppSettings settings;
 var fileLog = new FileLog(paths.LogsDirectory, "collector");
 try
@@ -43,11 +67,17 @@ int Fail(int code, string message, LogLevel level = LogLevel.Error)
 
 log.Info(args.Length == 0 ? "Collecteur lancé." : $"Collecteur lancé : {string.Join(' ', args)}");
 
+if (args is ["install"] or ["uninstall"])
+{
+    return InstallCommand.Run(args[0] == "install", paths, log);
+}
+
 if (args.Length > 0)
 {
     if (args[0] != "export")
     {
-        return Fail(4, $"Commande inconnue « {args[0]} ». {ExportCommand.Usage}");
+        return Fail(4, $"Commande inconnue « {args[0]} ». Commandes : run (par défaut), install, uninstall, export. " +
+            ExportCommand.Usage);
     }
     var exportCode = ExportCommand.Run(args[1..], paths, settings);
     log.Write(exportCode == 0 ? LogLevel.Info : LogLevel.Error, $"Export terminé (code de sortie {exportCode}).");
