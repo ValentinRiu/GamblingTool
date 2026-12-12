@@ -313,8 +313,18 @@
             <TextBlock Text="Stratégies" Classes="title" VerticalAlignment="Center" Margin="0" />
             <Button Grid.Column="1" Content="Nouvelle stratégie" Command="{Binding NewCommand}" />
           </Grid>
-          <CheckBox DockPanel.Dock="Bottom" Content="Afficher les versions archivées" IsChecked="{Binding ShowArchived}"
-                    Margin="0,8,0,0" />
+          <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+            <CheckBox Content="Afficher les versions archivées" IsChecked="{Binding ShowArchived}" />
+            <Button Content="Repartir de zéro…" Command="{Binding ResetSimulationCommand}"
+                    IsVisible="{Binding !ConfirmingReset}"
+                    ToolTip.Tip="Efface toutes les stratégies, tous les comptes et tous les paris, puis installe les stratégies de départ. Les cotes et résultats collectés sont conservés." />
+            <TextBlock Text="Efface toutes les stratégies, comptes et paris (Manuel compris) et installe les 8 stratégies de départ. Les cotes collectées restent."
+                       IsVisible="{Binding ConfirmingReset}" TextWrapping="Wrap" FontSize="12" />
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ConfirmingReset}">
+              <Button Content="Tout effacer" Command="{Binding ResetSimulationCommand}" />
+              <Button Content="Annuler" Command="{Binding CancelResetCommand}" />
+            </StackPanel>
+          </StackPanel>
           <ListBox ItemsSource="{Binding Strategies}" SelectedItem="{Binding SelectedStrategy}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:StrategyItemViewModel">

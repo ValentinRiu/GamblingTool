@@ -94,6 +94,9 @@ public sealed partial class StrategiesViewModel : ObservableObject
     [ObservableProperty]
     private bool _confirmingArchive;
 
+    [ObservableProperty]
+    private bool _confirmingReset;
+
     // ---- Assignment grid ----
 
     public ObservableCollection<string> Bookmakers { get; } = [];
@@ -348,6 +351,30 @@ public sealed partial class StrategiesViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelArchive() => ConfirmingArchive = false;
+
+    /// <summary>Starts the simulation over with the starter strategies, after a confirmation click.</summary>
+    [RelayCommand]
+    private void ResetSimulation()
+    {
+        if (!ConfirmingReset)
+        {
+            ConfirmingReset = true;
+            return;
+        }
+        ConfirmingReset = false;
+        var result = _core.ResetSimulation();
+        if (result.Done)
+        {
+            NewCommand.Execute(null);
+            LoadList(null);
+            LoadAssignments();
+            _changed();
+        }
+        Show(result.Message, error: !result.Done);
+    }
+
+    [RelayCommand]
+    private void CancelReset() => ConfirmingReset = false;
 
     private void Show(string message, bool error)
     {

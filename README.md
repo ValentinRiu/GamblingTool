@@ -83,6 +83,13 @@ compte de stratégie à sec se recharge seul.
   entre `MinGap` et `MaxGap`. Bornes comprises, toutes facultatives ; `Sport` en option. Un match où la cote jouée est
   partagée par deux issues est ignoré. Exemple : A 1,20 / B 2 / C 5, cote jouée la plus faible, cote min 1,20, écart
   entre les deux plus faibles au plus 1 (ici 0,80) : pari sur A.
+- **Repartir de zéro** (bouton sous la liste des stratégies, avec confirmation) : efface toutes les stratégies, tous
+  les comptes et tous les paris, compte Manuel compris, puis installe 8 stratégies de départ sur le bookmaker du compte
+  Manuel, avec 5 € fixes par pari. Ce sont 4 tranches de cotes `OddsRange` : favoris forts 1,15–1,45, favoris moyens
+  1,46–2,00, outsiders légers 2,01–3,00, gros outsiders 3,01 et plus. Chaque tranche existe aussi en « value 3 % »,
+  avec le filtre « Écart min avec la moyenne » à 3. Les cotes, scores et réglages collectés sont conservés, et les
+  nouvelles stratégies décident dès la passe suivante, sur la capture du matin déjà faite. Refusé pendant une passe
+  du collecteur.
 - Un paramètre peut être un choix (`StrategyParameterKind.Choice`, liste déroulante dans l'éditeur), et une stratégie
   peut vérifier ses paramètres ensemble (`IDescribedStrategy.Validate`, ex. min ≤ max) à l'enregistrement.
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans

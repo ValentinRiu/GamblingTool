@@ -75,3 +75,6 @@ public sealed record StrategySaveResult(StrategySaveOutcome Outcome, StrategyVie
 
     internal static StrategySaveResult Rejected(string message) => new(StrategySaveOutcome.Rejected, null, message);
 }
+
+/// <summary>The outcome of <c>ResetSimulation</c>: done or refused, a message, and the strategies installed.</summary>
+public sealed record SimulationResetResult(bool Done, string Message, IReadOnlyList<string> InstalledStrategies);

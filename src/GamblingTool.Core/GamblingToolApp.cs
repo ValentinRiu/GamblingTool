@@ -114,6 +114,7 @@ public sealed class GamblingToolApp : IDisposable
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
     private readonly StrategyCatalog _catalog;
+    private readonly string _manualBookmaker;
 
     private GamblingToolApp(GamblingToolOptions options)
     {
@@ -125,9 +126,10 @@ public sealed class GamblingToolApp : IDisposable
         _store = new GamblingStore(options.DatabasePath);
         _lockPath = Path.GetFullPath(options.DatabasePath) + ".collector.lock";
         _store.EnsureManualAccount(_time.GetUtcNow());
-        _store.SetManualBookmaker(string.IsNullOrWhiteSpace(options.ManualBookmaker)
+        _manualBookmaker = string.IsNullOrWhiteSpace(options.ManualBookmaker)
             ? Bookmakers.WinamaxFr
-            : options.ManualBookmaker);
+            : options.ManualBookmaker;
+        _store.SetManualBookmaker(_manualBookmaker);
         _catalog = options.StrategyCatalog ?? StrategyCatalog.CreateDefault();
 
         _log = new RedactingLog(options.Log ?? NullLog.Instance, () => [_apiKey]);
@@ -741,6 +743,44 @@ public sealed class GamblingToolApp : IDisposable
             return refusal;
         }
         return StrategyFilters.Validate(definition.Parameters);
+    }
+
+    /// <summary>
+    /// Starts the simulation over: deletes every strategy, account and bet (manual ones included), gives the manual
+    /// account a fresh 100 € cycle, then installs <see cref="StarterStrategies"/> on the manual account's bookmaker.
+    /// The collected data (events, odds, scores) and the settings stay. Refused while a collector pass runs.
+    /// </summary>
+    public SimulationResetResult ResetSimulation()
+    {
+        IDisposable passLock;
+        try
+        {
+            passLock = AcquirePassLock();
+        }
+        catch (CollectorBusyException ex)
+        {
+            return new SimulationResetResult(false, $"Remise à zéro impossible : {ex.Message}", []);
+        }
+        using var _ = passLock;
+
+        var now = _time.GetUtcNow();
+        _store.ResetSimulation();
+        _store.EnsureManualAccount(now);
+        _store.SetManualBookmaker(_manualBookmaker);
+        var installed = new List<string>();
+        foreach (var definition in StarterStrategies.All)
+        {
+            var saved = SaveStrategy(null, definition);
+            if (saved.Strategy is { } strategy)
+            {
+                SetStrategyBookmaker(strategy.Id, _manualBookmaker, true);
+                installed.Add(strategy.DisplayName);
+            }
+        }
+        _log.Info($"Simulation remise à zéro : {installed.Count} stratégies installées sur {_manualBookmaker}.");
+        return new SimulationResetResult(true,
+            $"Simulation remise à zéro : comptes et paris effacés, {installed.Count} stratégies installées sur " +
+            $"{_manualBookmaker}. Les cotes et résultats collectés sont conservés.", installed);
     }
 
     /// <summary>Archives a strategy: it stops betting; its accounts, bets and journal stay.</summary>
