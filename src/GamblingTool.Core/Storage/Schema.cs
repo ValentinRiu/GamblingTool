@@ -253,6 +253,26 @@ internal static class Schema
 
         ALTER TABLE strategy_decisions ADD COLUMN filtered INTEGER NOT NULL DEFAULT 0;
         """,
+
+        // 10: choice of the collected sports. has_draw: 1 once a captured h2h price is a draw, 0 when odds were
+        // captured without one, NULL before any capture. selected: checked by the user. app_settings: key/value
+        // settings changed from the interface (the collection mode).
+        """
+        ALTER TABLE sports ADD COLUMN has_draw INTEGER;
+        ALTER TABLE sports ADD COLUMN selected INTEGER NOT NULL DEFAULT 0;
+
+        UPDATE sports SET has_draw = (
+            SELECT MAX(p.outcome = 'Draw')
+            FROM odds_prices p
+            JOIN odds_snapshots os ON os.id = p.snapshot_id
+            JOIN events e ON e.id = os.event_id
+            WHERE e.sport_key = sports.key AND p.market = 'h2h');
+
+        CREATE TABLE app_settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """,
     ];
 
     public static void Migrate(SqliteConnection connection)

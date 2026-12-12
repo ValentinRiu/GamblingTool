@@ -432,7 +432,8 @@ public sealed class StrategyTests
         Assert.Equal("Filtre « Marge max du bookmaker (%) » : une valeur positive est attendue.", Refusal(("MaxMargin", -1)));
         Assert.True(t.App.SaveStrategy(null, OddsGapFiltered("Valide", "winamax_fr",
             ("Outcomes", "1, n"), ("Days", "samedi,dim"), ("BestPrice", false)).Definition).Accepted);
-        Assert.Equal(["MaxMargin", "MinValue", "BestPrice", "Outcomes", "MinHours", "MaxHours", "MinBookmakers", "Days"],
+        Assert.Equal(["MaxMargin", "MinValue", "BestPrice", "Outcomes", "MinHours", "MaxHours", "MinBookmakers", "Days",
+                "NoDraw"],
             t.App.GetStrategyFilters().Select(f => f.Name));
     }
 

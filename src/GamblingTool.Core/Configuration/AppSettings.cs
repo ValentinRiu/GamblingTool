@@ -12,6 +12,12 @@ public sealed record AppSettings
     /// <summary>Monthly The Odds API credit cap the collector never exceeds (free plan: 500).</summary>
     public int MonthlyCreditCap { get; init; } = CreditCosts.FreePlanMonthlyCap;
 
+    /// <summary>
+    /// Share of the day's credit budget the morning odds may use, in percent (60 by default); the rest is kept for
+    /// scores, so that bets get settled, and closings.
+    /// </summary>
+    public int MorningOddsBudgetPercent { get; init; } = 60;
+
     /// <summary>Closing captures (odds in the 30 minutes before kick-off), last in the credit budget.</summary>
     public bool ClosingOddsEnabled { get; init; } = true;
 

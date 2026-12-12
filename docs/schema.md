@@ -51,6 +51,8 @@ erDiagram
 | `title` | TEXT | Nom affiché, par ex. `Ligue 1 - France`. |
 | `active` | INTEGER 0/1 | Saison en cours. |
 | `has_outrights` | INTEGER 0/1 | Paris à long terme (non collectés). |
+| `has_draw` | INTEGER 0/1 | 1 dès qu'une cote capturée (h2h) est un nul, 0 si des cotes ont été capturées sans nul, vide si jamais capturé. |
+| `selected` | INTEGER 0/1 | Coché dans l'onglet Collecte (mode « Ma sélection »). |
 
 **`events`** : les matchs, avec leur résultat.
 
@@ -181,6 +183,10 @@ par les filtres (`filtered`) et d'échecs (`failed`).
 `Placed`, `Refused`, `Filtered`, `Failed`), avec le `message` et le pari placé (`bet_id`).
 
 ### Fonctionnement du collecteur
+
+**`app_settings`** : réglages changés depuis l'interface, en clé / valeur. `collection_mode` : `All`, `TwoWayOnly` ou
+`Selected` (sports collectés, voir l'onglet Collecte).
+
 
 | Table | Contenu |
 |---|---|

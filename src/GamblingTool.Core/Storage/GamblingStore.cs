@@ -102,6 +102,10 @@ internal sealed partial class GamblingStore
                     ("$market", bookmaker.Market), ("$outcome", outcome.Outcome), ("$price", outcome.Price),
                     ("$updated", bookmaker.LastUpdate is { } u ? Iso.Format(u) : null));
             }
+            // What the sport's odds look like: a draw once seen marks it as three-way for good.
+            var hasDraw = prices.Any(p => p.Bookmaker.Market == "h2h" && p.Outcome.Outcome == "Draw");
+            Execute(connection, tx, "UPDATE sports SET has_draw = MAX(COALESCE(has_draw, 0), $draw) WHERE key = $sport;",
+                ("$draw", hasDraw ? 1 : 0), ("$sport", eventOdds.Event.SportKey));
             snapshots++;
         }
 
@@ -258,14 +262,15 @@ internal sealed partial class GamblingStore
         return snapshots;
     }
 
-    private static void Execute(SqliteConnection connection, SqliteTransaction tx, string sql,
+    /// <summary>Runs a statement; returns the number of rows it changed.</summary>
+    private static int Execute(SqliteConnection connection, SqliteTransaction tx, string sql,
         params (string Name, object? Value)[] parameters)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
         Bind(cmd, parameters);
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteNonQuery();
     }
 
     private static object? Scalar(SqliteConnection connection, SqliteTransaction? tx, string sql,

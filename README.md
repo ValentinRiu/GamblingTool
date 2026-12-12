@@ -30,6 +30,8 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
   d'événements d'abord), scores des sports avec des paris en cours, autres scores. Chaque appel est journalisé avec son
   coût dans la table `api_calls`.
+  `MorningOddsBudgetPercent` (60 par défaut) : part du budget du jour que les cotes du matin peuvent prendre ; le reste
+  est gardé pour les scores (sans eux, les paris ne sont jamais réglés) et les clôtures. 100 ne garde rien.
   `ClosingOddsEnabled` (`true` par défaut) active les captures de clôture : une passe capture les cotes des événements
   qui commencent dans les 30 minutes et n'en ont pas encore, en dernier dans le budget. Une clôture manquée est
   enregistrée comme trou de collecte.
@@ -83,6 +85,19 @@ compte de stratégie à sec se recharge seul.
 Dans l'onglet Paris, le sélecteur de compte affiche n'importe quel compte (« inactif » pour une stratégie archivée ou
 décochée) ; seul le compte Manuel accepte des paris à la main. La courbe montre les gains et pertes du cycle en cours : elle part de 0 €, bouge à chaque pari réglé (gain moins
 mise) et passe en rouge sous 0, en vert au-dessus.
+
+## Sports collectés
+
+L'onglet **Collecte** choisit les sports sur lesquels le collecteur dépense des crédits (cotes du matin et clôtures) :
+**tous les sports**, **seulement les sports sans nul** (2 issues : victoire ou défaite) ou **ma sélection** (cases à
+cocher, avec un bouton qui coche les sports sans nul). Un sport est « sans nul » quand ses cotes capturées n'ont
+jamais de nul ; tant qu'il n'a jamais été capturé, c'est supposé d'après son type (basket, tennis, football américain,
+baseball, MMA et NHL sans nul ; football, rugby, handball, hockey européen avec nul). Dans le mode « sans nul », de
+nouveaux tournois de tennis, par exemple, sont pris automatiquement. Les matchs déjà enregistrés d'un sport ignoré
+gardent leurs scores, pour que leurs paris soient réglés. L'onglet rappelle aussi le budget du jour et la part réservée
+aux cotes du matin.
+
+Le filtre de stratégie **Matchs sans nul uniquement** écarte, lui, les matchs qu'un bookmaker au moins cote avec un nul.
 
 ## Comparatif des comptes
 

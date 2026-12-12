@@ -98,6 +98,7 @@ try
         DatabasePath = paths.DatabasePath,
         ApiKey = settings.ApiKey,
         MonthlyCreditCap = settings.MonthlyCreditCap,
+        MorningOddsBudgetPercent = settings.MorningOddsBudgetPercent,
         ClosingOddsEnabled = settings.ClosingOddsEnabled,
         SportExclusionThreshold = settings.SportExclusionThreshold,
         ManualBookmaker = settings.ManualBookmaker,

@@ -457,6 +457,57 @@
   </TabItem>
 
   <!-- Comparison: every account side by side; click a header to sort. CSV exports below. -->
+  <TabItem Header="Collecte">
+    <DockPanel Margin="12,4,12,12" DataContext="{Binding Collection}" x:DataType="vm:CollectionViewModel">
+      <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+        <TextBlock Text="Sports collectés" Classes="title" Margin="0" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                   Text="Le collecteur ne dépense des crédits (cotes du matin, clôtures) que pour les sports collectés. Les matchs déjà enregistrés d'un sport ignoré gardent leurs scores, pour que leurs paris soient réglés." />
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <RadioButton GroupName="collection" Content="Tous les sports" IsChecked="{Binding IsAll}" />
+          <RadioButton GroupName="collection" Content="Seulement les sports sans nul (2 issues)"
+                       IsChecked="{Binding IsTwoWayOnly}" />
+          <RadioButton GroupName="collection" Content="Ma sélection" IsChecked="{Binding IsSelected}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSelected}">
+          <Button Content="Cocher les sports sans nul" Command="{Binding SelectTwoWayCommand}" />
+          <Button Content="Tout décocher" Command="{Binding SelectNoneCommand}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Summary}" />
+        <TextBlock Text="{Binding Budget}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasNoSports}"
+                   Text="Aucun sport connu pour l'instant : la liste se remplit à la première passe du collecteur." />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                   Text="Issues : vues dans les cotes capturées, sinon « supposé » d'après le type de sport (basket, tennis, football américain, baseball, MMA et NHL sans nul). Dans « Seulement les sports sans nul », un sport supposé sans nul dont les cotes montrent un nul est retiré automatiquement." />
+      </StackPanel>
+      <DataGrid ItemsSource="{Binding Rows}" CanUserSortColumns="True" CanUserResizeColumns="True"
+                GridLinesVisibility="Horizontal" HeadersVisibility="Column">
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="Choisi" SortMemberPath="Selected" Width="Auto">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CollectionSportRowViewModel">
+                <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanEdit}"
+                          HorizontalAlignment="Center" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="État" SortMemberPath="State" Width="Auto">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CollectionSportRowViewModel">
+                <TextBlock Text="{Binding State}" Classes.won="{Binding IsCollected}" Classes.muted="{Binding !IsCollected}"
+                           VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Sport" Binding="{Binding Title}" SortMemberPath="Title" Width="*" IsReadOnly="True" />
+          <DataGridTextColumn Header="Type" Binding="{Binding Group}" SortMemberPath="Group" Width="Auto" IsReadOnly="True" />
+          <DataGridTextColumn Header="Issues" Binding="{Binding Outcomes}" SortMemberPath="Outcomes" Width="Auto" IsReadOnly="True" />
+          <DataGridTextColumn Header="Matchs à venir" Binding="{Binding UpcomingEvents}" SortMemberPath="UpcomingEvents"
+                              Width="Auto" IsReadOnly="True" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </DockPanel>
+  </TabItem>
   <TabItem Header="Comparatif">
     <DockPanel Margin="12,4,12,12">
     <Border DockPanel.Dock="Bottom" Classes="panel" Margin="0,12,0,0" DataContext="{Binding Exports}"

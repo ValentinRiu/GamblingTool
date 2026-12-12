@@ -25,6 +25,12 @@ public sealed class GamblingToolOptions
     /// <summary>Monthly credit cap the collector never exceeds; null means no cap.</summary>
     public int? MonthlyCreditCap { get; init; }
 
+    /// <summary>
+    /// Share of the day's credit budget morning odds may use, in percent; the rest is kept for scores (so that bets
+    /// get settled) and closings. 100 keeps nothing back. Only applies with a monthly cap.
+    /// </summary>
+    public int MorningOddsBudgetPercent { get; init; } = 100;
+
     /// <summary>Whether passes take closing captures (odds shortly before kick-off).</summary>
     public bool ClosingOddsEnabled { get; init; }
 
@@ -103,6 +109,7 @@ public sealed class GamblingToolApp : IDisposable
     private volatile string? _apiKey;
     private volatile IOddsProvider? _provider;
     private readonly int? _monthlyCreditCap;
+    private readonly int _morningOddsBudgetPercent;
     private readonly string _lockPath;
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
@@ -112,6 +119,7 @@ public sealed class GamblingToolApp : IDisposable
     {
         _time = options.TimeProvider;
         _monthlyCreditCap = options.MonthlyCreditCap;
+        _morningOddsBudgetPercent = Math.Clamp(options.MorningOddsBudgetPercent, 0, 100);
         _closingOddsEnabled = options.ClosingOddsEnabled;
         _sportExclusionThreshold = Math.Max(0, options.SportExclusionThreshold);
         _store = new GamblingStore(options.DatabasePath);
@@ -261,8 +269,10 @@ public sealed class GamblingToolApp : IDisposable
             _store.UpsertSports(sports);
             sportsListed = sports.Count;
 
+            // Only the collected sports are listed: the others would get events without odds.
+            var collected = _store.GetSportCollection(now).CollectedKeys;
             var listed = new List<(string SportKey, int EventCount)>();
-            foreach (var sport in sports.Where(s => s.Active && !s.HasOutrights))
+            foreach (var sport in sports.Where(s => s.Active && !s.HasOutrights && collected.Contains(s.Key)))
             {
                 var events = await CallAsync(ApiCallKind.Events, sport.Key, CreditCosts.Free,
                     () => provider.GetEventsAsync(sport.Key, now, until, cancellationToken));
@@ -280,9 +290,16 @@ public sealed class GamblingToolApp : IDisposable
 
         int snapshots = 0, oddsCalls = 0;
         var oddsSkipped = new List<string>();
+        var collectedNow = _store.GetSportCollection(now).CollectedKeys;
         foreach (var sportKey in _store.GetPendingMorningSports(window))
         {
-            if (!CanAfford(CreditCosts.Odds))
+            if (!collectedNow.Contains(sportKey))
+            {
+                // Unchecked since the window's listing.
+                _store.DropMorningSport(window, sportKey);
+                continue;
+            }
+            if (!CanAffordMorningOdds())
             {
                 oddsSkipped.Add(sportKey);
                 continue;
@@ -364,6 +381,15 @@ public sealed class GamblingToolApp : IDisposable
             scoreErrors, strategies);
 
         bool CanAfford(int cost) => _store.GetCreditUsage(_monthlyCreditCap, now).CanAfford(cost);
+
+        // Morning odds stay within their share of the day's budget: the rest waits for scores and closings.
+        bool CanAffordMorningOdds()
+        {
+            var usage = _store.GetCreditUsage(_monthlyCreditCap, now);
+            return usage.CanAfford(CreditCosts.Odds) &&
+                   (usage.DayBudget is not { } budget || _morningOddsBudgetPercent >= 100 ||
+                    _store.GetMorningOddsCreditsToday(now) + CreditCosts.Odds <= budget * _morningOddsBudgetPercent / 100);
+        }
 
         async Task<T> CallAsync<T>(ApiCallKind kind, string? sportKey, int estimatedCost, Func<Task<T>> call)
         {
@@ -812,6 +838,20 @@ public sealed class GamblingToolApp : IDisposable
     }
 
     /// <summary>Result coverage of every sport with stored events, and whether it is excluded from betting.</summary>
+    /// <summary>Which sports the collector spends credits on, and every known sport.</summary>
+    public SportCollection GetSportCollection() => _store.GetSportCollection(_time.GetUtcNow());
+
+    /// <summary>Collects every sport, the sports without draw only, or the checked sports.</summary>
+    public void SetSportCollectionMode(SportCollectionMode mode) => _store.SetSportCollectionMode(mode);
+
+    /// <summary>Checks or unchecks sports for <see cref="SportCollectionMode.Selected"/>; false if one is unknown.</summary>
+    public bool SetSportsSelected(IReadOnlyCollection<string> sportKeys, bool selected) =>
+        _store.SetSportsSelected(sportKeys, selected);
+
+    /// <summary>Credits morning odds may use today at most; null without monthly cap.</summary>
+    public int? GetMorningOddsBudget() =>
+        GetCreditUsage().DayBudget is { } budget ? budget * _morningOddsBudgetPercent / 100 : null;
+
     public IReadOnlyList<SportCoverage> GetSportCoverage() => _store.GetSportCoverage(_sportExclusionThreshold);
 
     private HashSet<string> ExcludedSportKeys() =>

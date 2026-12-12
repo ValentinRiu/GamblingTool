@@ -30,6 +30,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Strategies = new StrategiesViewModel(core, LoadAccount);
         Comparison = new ComparisonViewModel(core);
         Exports = new ExportsViewModel(core);
+        Collection = new CollectionViewModel(core);
     }
 
     /// <summary>The prompt for The Odds API key.</summary>
@@ -41,6 +42,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>CSV exports, in the "Comparatif" tab.</summary>
     public ExportsViewModel Exports { get; }
+
+    /// <summary>The "Collecte" tab.</summary>
+    public CollectionViewModel Collection { get; }
 
     /// <summary>The "Comparatif" tab.</summary>
     public ComparisonViewModel Comparison { get; }
@@ -168,6 +172,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         LoadCollectorStatus();
         Strategies.Load();
         Comparison.Load();
+        Collection.Load();
 
         var selectedKey = SelectedSport?.Key;
         Sports.Clear();

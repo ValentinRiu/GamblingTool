@@ -17,6 +17,7 @@ public static class StrategyFilters
     public const string MaxHours = "MaxHours";
     public const string MinBookmakers = "MinBookmakers";
     public const string Days = "Days";
+    public const string NoDraw = "NoDraw";
 
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -40,6 +41,8 @@ public static class StrategyFilters
             "Nombre de bookmakers qui cotent le match, au moins (peu de bookmakers : souvent une petite ligue)."),
         new(Days, "Jours du match", StrategyParameterKind.Text, Required: false,
             "lun, mar, mer, jeu, ven, sam, dim (heure de Paris), séparés par des virgules. Par ex. « sam,dim »."),
+        new(NoDraw, "Matchs sans nul uniquement", StrategyParameterKind.Boolean, Required: false,
+            "Ne joue que les matchs à deux issues (victoire ou défaite) : aucun bookmaker ne cote le nul."),
     ];
 
     /// <summary>Checks the values of the filters that are set; returns the problem, or null.</summary>
@@ -79,6 +82,10 @@ public static class StrategyFilters
     /// <summary>Why a match does not pass the match filters, or null.</summary>
     public static string? EventRejection(MarketEvent e, StrategyParameters parameters, string bookmaker, DateTimeOffset now)
     {
+        if (parameters.Bool(NoDraw) && e.OddsByBookmaker.Values.Any(odds => odds.Any(o => o.Kind == OutcomeKind.Draw)))
+        {
+            return "match avec nul possible";
+        }
         var hours = (decimal)(e.CommenceTime - now).TotalHours;
         if (parameters.Has(MinHours) && hours < parameters.Decimal(MinHours))
         {
