@@ -360,11 +360,13 @@
               <ItemsControl ItemsSource="{Binding Parameters}" IsEnabled="{Binding CanEdit}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ParameterFieldViewModel">
-                    <Grid ColumnDefinitions="220,140,*" Margin="0,3">
+                    <Grid ColumnDefinitions="220,250,*" Margin="0,3">
                       <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
                       <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}"
                                IsVisible="{Binding IsTextual}" />
                       <CheckBox Grid.Column="1" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsBoolean}" />
+                      <ComboBox Grid.Column="1" ItemsSource="{Binding ChoiceLabels}" SelectedIndex="{Binding ChoiceIndex}"
+                                IsVisible="{Binding IsChoice}" HorizontalAlignment="Stretch" />
                       <TextBlock Grid.Column="2" Text="{Binding Help}" Classes="muted" FontSize="12" TextWrapping="Wrap"
                                  VerticalAlignment="Center" Margin="10,0,0,0" />
                     </Grid>
@@ -378,7 +380,7 @@
               <ItemsControl ItemsSource="{Binding Filters}" IsEnabled="{Binding CanEdit}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ParameterFieldViewModel">
-                    <Grid ColumnDefinitions="220,140,*" Margin="0,3">
+                    <Grid ColumnDefinitions="220,250,*" Margin="0,3">
                       <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
                       <TextBox Grid.Column="1" Text="{Binding Text}" Watermark="{Binding Watermark}"
                                IsVisible="{Binding IsTextual}" />

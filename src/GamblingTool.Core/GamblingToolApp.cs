@@ -719,6 +719,8 @@ public sealed class GamblingToolApp : IDisposable
                 StrategyParameterKind.Number => value.ValueKind == System.Text.Json.JsonValueKind.Number,
                 StrategyParameterKind.Boolean => value.ValueKind is System.Text.Json.JsonValueKind.True
                     or System.Text.Json.JsonValueKind.False,
+                StrategyParameterKind.Choice => value.ValueKind == System.Text.Json.JsonValueKind.String &&
+                    (parameter.Choices ?? []).Any(c => c.Value == value.GetString()),
                 _ => value.ValueKind == System.Text.Json.JsonValueKind.String,
             };
             if (!valid)
@@ -727,9 +729,16 @@ public sealed class GamblingToolApp : IDisposable
                 {
                     StrategyParameterKind.Number => $"Paramètre « {parameter.Label} » : un nombre est attendu.",
                     StrategyParameterKind.Boolean => $"Paramètre « {parameter.Label} » : oui ou non est attendu.",
+                    StrategyParameterKind.Choice => $"Paramètre « {parameter.Label} » : choisir parmi " +
+                        string.Join(", ", (parameter.Choices ?? []).Select(c => $"« {c.Label} »")) + ".",
                     _ => $"Paramètre « {parameter.Label} » : un texte est attendu.",
                 };
             }
+        }
+        if (_catalog.Create(definition.Strategy) is IDescribedStrategy described &&
+            described.Validate(definition.Parameters) is { } refusal)
+        {
+            return refusal;
         }
         return StrategyFilters.Validate(definition.Parameters);
     }

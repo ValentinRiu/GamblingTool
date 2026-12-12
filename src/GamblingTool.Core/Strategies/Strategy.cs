@@ -23,6 +23,12 @@ public interface IDescribedStrategy : IStrategy
     string Description { get; }
 
     IReadOnlyList<StrategyParameterInfo> ParameterInfos { get; }
+
+    /// <summary>
+    /// Checks the parameters together (e.g. a minimum below its maximum), once each one has the right kind. Returns
+    /// the refusal message, or null when they are valid.
+    /// </summary>
+    string? Validate(StrategyParameters parameters) => null;
 }
 
 public enum StrategyParameterKind
@@ -32,7 +38,13 @@ public enum StrategyParameterKind
 
     /// <summary>Yes or no (true / false in the parameters).</summary>
     Boolean,
+
+    /// <summary>One value among <see cref="StrategyParameterInfo.Choices"/> (stored as its text value).</summary>
+    Choice,
 }
+
+/// <summary>One possible value of a <see cref="StrategyParameterKind.Choice"/> parameter and its label.</summary>
+public sealed record StrategyChoice(string Value, string Label);
 
 /// <summary>One parameter a strategy reads: its key in the parameters, a label and whether it is required.</summary>
 public sealed record StrategyParameterInfo(
@@ -40,7 +52,8 @@ public sealed record StrategyParameterInfo(
     string Label,
     StrategyParameterKind Kind,
     bool Required,
-    string? Help = null);
+    string? Help = null,
+    IReadOnlyList<StrategyChoice>? Choices = null);
 
 /// <summary>A strategy class of the catalog, as the editor shows it.</summary>
 public sealed record StrategyClassInfo(string Name, string Description, IReadOnlyList<StrategyParameterInfo> Parameters);

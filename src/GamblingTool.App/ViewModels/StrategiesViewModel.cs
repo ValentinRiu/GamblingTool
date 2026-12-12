@@ -204,7 +204,7 @@ public sealed partial class StrategiesViewModel : ObservableObject
             return;
         }
         // Keep what was typed in fields the new class also has.
-        var typed = Parameters.ToDictionary(p => p.Name, p => p.Text, StringComparer.OrdinalIgnoreCase);
+        var typed = Parameters.ToDictionary(p => p.Name, p => p.IsChoice ? p.SelectedValue ?? "" : p.Text, StringComparer.OrdinalIgnoreCase);
         BuildParameterFields(new StrategyParameters(), typed);
     }
 
@@ -235,6 +235,12 @@ public sealed partial class StrategiesViewModel : ObservableObject
         if (info.Kind == StrategyParameterKind.Boolean)
         {
             return new ParameterFieldViewModel(info, "") { IsChecked = values.Bool(info.Name) };
+        }
+        if (info.Kind == StrategyParameterKind.Choice)
+        {
+            var current = values.String(info.Name) ?? typed?.GetValueOrDefault(info.Name);
+            var index = (info.Choices ?? []).ToList().FindIndex(c => c.Value == current);
+            return new ParameterFieldViewModel(info, "") { ChoiceIndex = index < 0 && info.Required ? 0 : index };
         }
         var text = values.Values.TryGetValue(info.Name, out var v)
             ? v.ValueKind == JsonValueKind.Number
@@ -281,6 +287,14 @@ public sealed partial class StrategiesViewModel : ObservableObject
                 if (field.IsChecked)
                 {
                     values[field.Name] = JsonSerializer.SerializeToElement(true);
+                }
+                continue;
+            }
+            if (field.IsChoice)
+            {
+                if (field.SelectedValue is { } choice)
+                {
+                    values[field.Name] = JsonSerializer.SerializeToElement(choice);
                 }
                 continue;
             }
@@ -412,13 +426,25 @@ public sealed partial class ParameterFieldViewModel(StrategyParameterInfo info, 
 
     public bool IsBoolean => info.Kind == StrategyParameterKind.Boolean;
 
-    public bool IsTextual => !IsBoolean;
+    public bool IsChoice => info.Kind == StrategyParameterKind.Choice;
+
+    public bool IsTextual => !IsBoolean && !IsChoice;
+
+    /// <summary>The labels of a choice parameter, in the order of its values.</summary>
+    public IReadOnlyList<string> ChoiceLabels { get; } = (info.Choices ?? []).Select(c => c.Label).ToList();
+
+    /// <summary>The value of the selected choice, or null when none is selected.</summary>
+    public string? SelectedValue =>
+        info.Choices is { } choices && ChoiceIndex >= 0 && ChoiceIndex < choices.Count ? choices[ChoiceIndex].Value : null;
 
     [ObservableProperty]
     private string _text = text;
 
     [ObservableProperty]
     private bool _isChecked;
+
+    [ObservableProperty]
+    private int _choiceIndex = -1;
 }
 
 /// <summary>A strategy's line of the assignment grid: one check box per bookmaker.</summary>

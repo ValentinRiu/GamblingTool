@@ -77,6 +77,14 @@ compte de stratégie à sec se recharge seul.
 - `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
   cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`,
   `Sport` (préfixe de clé, ex. `soccer`).
+- `OddsRange` (configurable) : sur chaque match coté par le bookmaker, joue la plus faible cote (`Target` = `Lowest`,
+  le favori) ou la plus forte (`Highest`, l'outsider), si cette cote est entre `MinOdds` et `MaxOdds` et si l'écart
+  choisi par `GapBetween` (`Lowest` : 2e plus faible − plus faible ; `Highest` : plus forte − 2e plus forte) est
+  entre `MinGap` et `MaxGap`. Bornes comprises, toutes facultatives ; `Sport` en option. Un match où la cote jouée est
+  partagée par deux issues est ignoré. Exemple : A 1,20 / B 2 / C 5, cote jouée la plus faible, cote min 1,20, écart
+  entre les deux plus faibles au plus 1 (ici 0,80) : pari sur A.
+- Un paramètre peut être un choix (`StrategyParameterKind.Choice`, liste déroulante dans l'éditeur), et une stratégie
+  peut vérifier ses paramètres ensemble (`IDescribedStrategy.Validate`, ex. min ≤ max) à l'enregistrement.
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans
   paramètre, sans état). Elle reçoit les matchs à venir avec les cotes de tous les bookmakers, ses paramètres et l'état
   de son compte, et renvoie des simples ou des combinés. En implémentant `IDescribedStrategy`, elle décrit ses
