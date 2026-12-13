@@ -5,6 +5,7 @@
         x:Class="GamblingTool.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="GamblingTool"
+        Icon="/Assets/gamblingtool.ico"
         Width="1280" Height="800"
         WindowStartupLocation="CenterScreen">
 
