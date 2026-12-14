@@ -46,7 +46,7 @@ public sealed partial class StrategiesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEdit))]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(ArchiveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(ArchiveCommand), nameof(ReactivateCommand))]
     private bool _isArchived;
 
     public bool CanEdit => !IsArchived;
@@ -88,7 +88,7 @@ public sealed partial class StrategiesViewModel : ObservableObject
     private bool _messageIsError;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ArchiveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ArchiveCommand), nameof(ReactivateCommand), nameof(DuplicateCommand))]
     private bool _isSaved;
 
     [ObservableProperty]
@@ -351,6 +351,49 @@ public sealed partial class StrategiesViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelArchive() => ConfirmingArchive = false;
+
+    private bool CanReactivate => IsSaved && IsArchived;
+
+    /// <summary>Takes the archived strategy out of the archive, with its accounts and history.</summary>
+    [RelayCommand(CanExecute = nameof(CanReactivate))]
+    private void Reactivate()
+    {
+        if (_core.ReactivateStrategy(_editing!.Id) is { } refusal)
+        {
+            Show(refusal, error: true);
+            return;
+        }
+        var strategy = _core.GetStrategy(_editing.Id)!;
+        Edit(strategy);
+        LoadList(strategy.Id);
+        LoadAssignments();
+        Show(strategy.Assignments.Any(a => a.Active)
+            ? $"« {strategy.DisplayName} » est réactivée : elle parie de nouveau dès la prochaine capture du matin, sur ses comptes."
+            : $"« {strategy.DisplayName} » est réactivée. Cochez les bookmakers sur lesquels elle doit parier.", error: false);
+        _changed();
+    }
+
+    /// <summary>
+    /// Starts a new strategy from the one shown: same type, parameters, filters and stake, named "… (copie)". Nothing
+    /// is saved until "Enregistrer".
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsSaved))]
+    private void Duplicate()
+    {
+        var source = _editing!;
+        _loading = true;
+        SelectedStrategy = null;
+        _loading = false;
+        _editing = null;
+        IsSaved = false;
+        IsArchived = false;
+        ConfirmingArchive = false;
+        EditorTitle = "Nouvelle stratégie";
+        EditorNote = $"Copie de « {source.DisplayName} » : changez ce qui doit différer (un filtre, une borne…), puis " +
+                     "enregistrez et cochez les bookmakers.";
+        Name = $"{source.Name} (copie)";
+        Show("", error: false);
+    }
 
     /// <summary>Starts the simulation over with the starter strategies, after a confirmation click.</summary>
     [RelayCommand]

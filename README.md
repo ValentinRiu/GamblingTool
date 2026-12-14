@@ -72,7 +72,7 @@ compte de stratégie à sec se recharge seul.
 - **Filtres communs**, tous facultatifs et sans coût en crédits (calculés sur les cotes de la capture du matin) :
   marge max du bookmaker sur le match, écart min de la cote avec la moyenne des autres bookmakers, meilleure cote du
   marché seulement, issues retenues (1, N, 2), délai min et max avant le coup d'envoi, nombre min de bookmakers sur le
-  match, jours du match. La stratégie ne voit que les matchs qui passent les filtres de match ; une proposition qui ne
+  match, jours du match, matchs sans nul uniquement ou avec nul uniquement. La stratégie ne voit que les matchs qui passent les filtres de match ; une proposition qui ne
   passe pas un filtre est écartée et notée dans le journal avec la raison.
 - `OddsGap` (exemple fourni) : sur chaque match coté par le bookmaker, prend l'issue à la plus forte cote et la joue si
   cette cote dépasse `MinOdds` et dépasse d'au moins `MinGap` la deuxième plus forte. Options : `MaxOdds`,
@@ -83,6 +83,13 @@ compte de stratégie à sec se recharge seul.
   entre `MinGap` et `MaxGap`. Bornes comprises, toutes facultatives ; `Sport` en option. Un match où la cote jouée est
   partagée par deux issues est ignoré. Exemple : A 1,20 / B 2 / C 5, cote jouée la plus faible, cote min 1,20, écart
   entre les deux plus faibles au plus 1 (ici 0,80) : pari sur A.
+- **Archivées** : la case « Afficher les stratégies archivées » les montre dans la liste. « Réactiver » remet une
+  stratégie archivée en jeu avec ses règles, ses comptes et son historique, sur les bookmakers où elle a un compte
+  (refusé tant qu'une stratégie en cours porte le même nom, par exemple sa version suivante). « Dupliquer » ouvre une
+  nouvelle stratégie avec les mêmes réglages, à modifier avant de l'enregistrer.
+- **Comparer matchs à 2 et 3 issues** : la collecte est commune à toutes les stratégies. Collecter les deux types
+  (onglet Collecte, « Tous » ou une sélection), puis dupliquer la stratégie : une copie avec « Matchs sans nul
+  uniquement », une avec « Matchs avec nul uniquement ». Elles jouent sur les mêmes captures, en même temps.
 - **Repartir de zéro** (bouton sous la liste des stratégies, avec confirmation) : efface toutes les stratégies, tous
   les comptes et tous les paris, compte Manuel compris, puis installe 8 stratégies de départ sur le bookmaker du compte
   Manuel, avec 5 € fixes par pari. Ce sont 4 tranches de cotes `OddsRange` : favoris forts 1,15–1,45, favoris moyens

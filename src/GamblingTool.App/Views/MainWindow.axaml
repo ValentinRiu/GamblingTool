@@ -315,7 +315,7 @@
             <Button Grid.Column="1" Content="Nouvelle stratégie" Command="{Binding NewCommand}" />
           </Grid>
           <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
-            <CheckBox Content="Afficher les versions archivées" IsChecked="{Binding ShowArchived}" />
+            <CheckBox Content="Afficher les stratégies archivées" IsChecked="{Binding ShowArchived}" />
             <Button Content="Repartir de zéro…" Command="{Binding ResetSimulationCommand}"
                     IsVisible="{Binding !ConfirmingReset}"
                     ToolTip.Tip="Efface toutes les stratégies, tous les comptes et tous les paris, puis installe les stratégies de départ. Les cotes et résultats collectés sont conservés." />
@@ -350,6 +350,10 @@
                     ToolTip.Tip="Elle ne parie plus ; ses comptes et ses paris restent consultables." />
             <Button Content="Confirmer l'archivage" Command="{Binding ArchiveCommand}" IsVisible="{Binding ConfirmingArchive}" />
             <Button Content="Annuler" Command="{Binding CancelArchiveCommand}" IsVisible="{Binding ConfirmingArchive}" />
+            <Button Content="Réactiver" Command="{Binding ReactivateCommand}" IsVisible="{Binding IsArchived}"
+                    ToolTip.Tip="Elle parie de nouveau, avec les mêmes règles, ses comptes et son historique." />
+            <Button Content="Dupliquer" Command="{Binding DuplicateCommand}" IsVisible="{Binding IsSaved}"
+                    ToolTip.Tip="Crée une nouvelle stratégie avec les mêmes réglages, à modifier avant de l'enregistrer." />
           </StackPanel>
           <ScrollViewer>
             <StackPanel Spacing="10" Margin="0,0,14,0">

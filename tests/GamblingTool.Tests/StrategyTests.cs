@@ -433,7 +433,7 @@ public sealed class StrategyTests
         Assert.True(t.App.SaveStrategy(null, OddsGapFiltered("Valide", "winamax_fr",
             ("Outcomes", "1, n"), ("Days", "samedi,dim"), ("BestPrice", false)).Definition).Accepted);
         Assert.Equal(["MaxMargin", "MinValue", "BestPrice", "Outcomes", "MinHours", "MaxHours", "MinBookmakers", "Days",
-                "NoDraw"],
+                "NoDraw", "DrawOnly"],
             t.App.GetStrategyFilters().Select(f => f.Name));
     }
 

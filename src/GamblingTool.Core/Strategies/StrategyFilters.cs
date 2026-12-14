@@ -18,6 +18,7 @@ public static class StrategyFilters
     public const string MinBookmakers = "MinBookmakers";
     public const string Days = "Days";
     public const string NoDraw = "NoDraw";
+    public const string DrawOnly = "DrawOnly";
 
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -43,6 +44,8 @@ public static class StrategyFilters
             "lun, mar, mer, jeu, ven, sam, dim (heure de Paris), séparés par des virgules. Par ex. « sam,dim »."),
         new(NoDraw, "Matchs sans nul uniquement", StrategyParameterKind.Boolean, Required: false,
             "Ne joue que les matchs à deux issues (victoire ou défaite) : aucun bookmaker ne cote le nul."),
+        new(DrawOnly, "Matchs avec nul uniquement", StrategyParameterKind.Boolean, Required: false,
+            "Ne joue que les matchs à trois issues : au moins un bookmaker cote le nul."),
     ];
 
     /// <summary>Checks the values of the filters that are set; returns the problem, or null.</summary>
@@ -54,6 +57,10 @@ public static class StrategyFilters
             {
                 return $"Filtre « {Label(name)} » : une valeur positive est attendue.";
             }
+        }
+        if (parameters.Bool(NoDraw) && parameters.Bool(DrawOnly))
+        {
+            return $"Filtres « {Label(NoDraw)} » et « {Label(DrawOnly)} » : cochez l'un ou l'autre, pas les deux.";
         }
         if (parameters.Has(MinBookmakers) && parameters.Decimal(MinBookmakers) != decimal.Truncate(parameters.Decimal(MinBookmakers)))
         {
@@ -85,6 +92,10 @@ public static class StrategyFilters
         if (parameters.Bool(NoDraw) && e.OddsByBookmaker.Values.Any(odds => odds.Any(o => o.Kind == OutcomeKind.Draw)))
         {
             return "match avec nul possible";
+        }
+        if (parameters.Bool(DrawOnly) && !e.OddsByBookmaker.Values.Any(odds => odds.Any(o => o.Kind == OutcomeKind.Draw)))
+        {
+            return "match sans nul";
         }
         var hours = (decimal)(e.CommenceTime - now).TotalHours;
         if (parameters.Has(MinHours) && hours < parameters.Decimal(MinHours))

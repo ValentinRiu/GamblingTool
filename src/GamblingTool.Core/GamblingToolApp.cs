@@ -787,6 +787,31 @@ public sealed class GamblingToolApp : IDisposable
     public void ArchiveStrategy(long id) => _store.ArchiveStrategy(id, _time.GetUtcNow());
 
     /// <summary>
+    /// Takes an archived strategy out of the archive, with the same rules, accounts and history: it bets again from
+    /// the next morning capture at every bookmaker where it has an account. Refused while a current strategy has the
+    /// same name (e.g. its own later version). Returns why it was refused, or null.
+    /// </summary>
+    public string? ReactivateStrategy(long id)
+    {
+        if (_store.GetStrategy(id) is not { } strategy)
+        {
+            return "Stratégie introuvable.";
+        }
+        if (!strategy.IsArchived)
+        {
+            return $"« {strategy.DisplayName} » n'est pas archivée.";
+        }
+        if (_store.StrategyNameTaken(strategy.Name, id))
+        {
+            var current = _store.GetStrategies(includeArchived: false)
+                .First(s => string.Equals(s.Name, strategy.Name, StringComparison.OrdinalIgnoreCase));
+            return $"« {current.DisplayName} » porte déjà ce nom : archivez-la ou renommez-la d'abord.";
+        }
+        _store.ReactivateStrategy(id);
+        return null;
+    }
+
+    /// <summary>
     /// Switches a strategy on or off at a bookmaker. Switched on for the first time, it gets its account there (100 €);
     /// an account switched off keeps its history and gets it back when switched on again. Returns why it was refused,
     /// or null.

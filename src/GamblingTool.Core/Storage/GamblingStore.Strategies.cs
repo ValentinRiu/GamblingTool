@@ -146,6 +146,16 @@ internal sealed partial class GamblingStore
         tx.Commit();
     }
 
+    /// <summary>Takes a strategy out of the archive: it bets again at every bookmaker where it has an account.</summary>
+    public void ReactivateStrategy(long id)
+    {
+        using var connection = Open();
+        using var tx = connection.BeginTransaction();
+        Execute(connection, tx, "UPDATE strategies SET archived_at = NULL WHERE id = $id;", ("$id", id));
+        Execute(connection, tx, "UPDATE strategy_assignments SET active = 1 WHERE strategy_id = $id;", ("$id", id));
+        tx.Commit();
+    }
+
     /// <summary>
     /// Switches a strategy on or off at a bookmaker. The first time, its account there is created with a first
     /// 100 € cycle; switched off and on again, it keeps the same account.
