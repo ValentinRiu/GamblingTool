@@ -240,43 +240,35 @@ public sealed class StrategyTests
     }
 
     [Fact]
-    public async Task Changing_a_strategy_that_has_bets_makes_a_new_version_and_archives_the_old_one()
+    public async Task Changing_a_strategy_that_has_bets_keeps_it_with_its_accounts_and_history()
     {
         using var t = await MorningAsync([OddsGap("Outsiders", 3, 0.5m, Staking.FixedAmount(5), "winamax_fr", "betclic_fr")]);
-        var v1 = Strategy(t, "Outsiders");
-        Assert.Null(t.App.SetStrategyBookmaker(v1.Id, "betclic_fr", active: false));
+        var before = Strategy(t, "Outsiders");
+        var account = Account(t, "Outsiders");
 
-        var saved = t.App.SaveStrategy(v1.Id, OddsGapDefinition("Outsiders", 3, 0.15m, Staking.FixedAmount(2)));
+        var saved = t.App.SaveStrategy(before.Id, OddsGapDefinition("Outsiders", 3, 0.15m, Staking.FixedAmount(2)));
 
-        Assert.Equal(StrategySaveOutcome.NewVersion, saved.Outcome);
-        Assert.Equal("« Outsiders » avait déjà des paris : elle est archivée avec son historique et « Outsiders v2 » " +
-            "la remplace, avec un compte neuf de 100 € par bookmaker.", saved.Message);
-        var v2 = saved.Strategy!;
-        Assert.Equal(("Outsiders v2", 2, v1.Id), (v2.DisplayName, v2.Version, v2.PreviousVersionId));
-        // Only the bookmakers switched on follow: Winamax, not Betclic.
-        Assert.Equal([("winamax_fr", true)], v2.Assignments.Select(a => (a.Bookmaker, a.Active)));
-        Assert.True(Strategy(t, "Outsiders").IsArchived);
-        Assert.Equal(["Outsiders v2"], t.App.GetStrategies().Select(s => s.DisplayName));
+        Assert.Equal(StrategySaveOutcome.Updated, saved.Outcome);
+        Assert.Equal("Stratégie « Outsiders » enregistrée : les nouveaux réglages comptent dès sa prochaine décision, " +
+            "ses paris déjà placés et son historique restent.", saved.Message);
+        var after = saved.Strategy!;
+        Assert.Equal((before.Id, 1, false, 0.15m, Staking.FixedAmount(2)),
+            (after.Id, after.Version, after.IsArchived, after.Parameters.Decimal("MinGap"), after.Staking));
+        Assert.Equal(before.Assignments, after.Assignments);
+        Assert.Equal(["Outsiders"], t.App.GetStrategies(includeArchived: true).Select(s => s.DisplayName));
+        var same = Account(t, "Outsiders");
+        Assert.Equal((account.Id, true, 95m), (same.Id, same.IsActive, same.Balance));
+        Assert.Single(t.App.GetBets(same.Id));
 
-        // The old account keeps its bet and stops; the new one starts at 100 € and bets on the same morning.
-        var old = Account(t, "Outsiders");
-        Assert.Equal((false, 95m), (old.IsActive, old.Balance));
-        Assert.Single(t.App.GetBets(old.Id));
-        t.Clock.Advance(TimeSpan.FromMinutes(30));
-        var pass = await t.App.RunCollectorPassAsync(Ct);
-        Assert.Equal(1, pass.Strategies.Decided);
-        var fresh = Account(t, "Outsiders v2");
-        Assert.Equal((true, "OddsGap", 98m), (fresh.IsActive, fresh.Strategy, fresh.Balance));
-        Assert.Single(t.App.GetBets(old.Id));
-
-        // An archived version is not edited any more.
+        // An archived strategy is not edited (it can be reactivated first).
+        t.App.ArchiveStrategy(before.Id);
         Assert.Equal("Une stratégie archivée ne se modifie plus.",
-            t.App.SaveStrategy(v1.Id, OddsGapDefinition("Outsiders", 2, 1, Staking.FixedAmount(5))).Message);
-        Assert.Equal("Une stratégie archivée ne parie plus.", t.App.SetStrategyBookmaker(v1.Id, "winamax_fr", true));
+            t.App.SaveStrategy(before.Id, OddsGapDefinition("Outsiders", 2, 1, Staking.FixedAmount(5))).Message);
+        Assert.Equal("Une stratégie archivée ne parie plus.", t.App.SetStrategyBookmaker(before.Id, "winamax_fr", true));
     }
 
     [Fact]
-    public async Task A_strategy_without_bets_or_only_renamed_is_changed_in_place()
+    public async Task A_strategy_is_changed_in_place_and_its_accounts_follow_a_new_name()
     {
         using var t = await MorningAsync(
             [OddsGap("Prudente", 9, 0.5m, Staking.FixedAmount(5)), OddsGap("Outsiders", 3, 0.5m, Staking.FixedAmount(5))]);

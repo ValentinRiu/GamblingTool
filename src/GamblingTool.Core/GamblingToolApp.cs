@@ -610,10 +610,8 @@ public sealed class GamblingToolApp : IDisposable
     // ---- Strategies ----
 
     /// <summary>
-    /// Creates a strategy (<paramref name="id"/> null) or changes one. A changed class, parameters or staking on a
-    /// strategy that already has bets makes a new version: the next version gets fresh 100 € accounts on the same
-    /// bookmakers (switched on or off as before) and the previous version is archived with its bets. Otherwise the
-    /// strategy is changed in place, its accounts renamed with it.
+    /// Creates a strategy (<paramref name="id"/> null) or changes one in place: same strategy, same accounts, bets
+    /// and history, renamed with it. New rules apply from the next decision; bets already placed keep theirs.
     /// </summary>
     public StrategySaveResult SaveStrategy(long? id, StrategyDefinition definition)
     {
@@ -624,38 +622,21 @@ public sealed class GamblingToolApp : IDisposable
             return StrategySaveResult.Rejected(problem);
         }
         var normalized = definition with { Name = name, Strategy = _catalog.Resolve(definition.Strategy) };
-        var now = _time.GetUtcNow();
 
         if (id is null)
         {
-            var created = _store.InsertStrategy(normalized, null, now);
+            var created = _store.InsertStrategy(normalized, null, _time.GetUtcNow());
             return new StrategySaveResult(StrategySaveOutcome.Created, _store.GetStrategy(created),
                 $"Stratégie « {name} » créée. Cochez les bookmakers sur lesquels elle doit parier.");
         }
 
-        var current = _store.GetStrategy(id.Value)!;
-        var sameRules = current.Strategy == normalized.Strategy && current.Staking == normalized.Staking &&
-                        current.Parameters.ToJson() == normalized.Parameters.ToJson();
-        if (sameRules || !current.HasBets)
-        {
-            _store.UpdateStrategy(current.Id, normalized);
-            return new StrategySaveResult(StrategySaveOutcome.Updated, _store.GetStrategy(current.Id),
-                $"Stratégie « {_store.GetStrategy(current.Id)!.DisplayName} » enregistrée.");
-        }
-
-        var next = _store.InsertStrategy(normalized, current.Id, now);
-        _store.ArchiveStrategy(current.Id, now);
-        foreach (var assignment in current.Assignments)
-        {
-            if (assignment.Active)
-            {
-                _store.SetAssignment(next, assignment.Bookmaker, true, now);
-            }
-        }
-        var saved = _store.GetStrategy(next)!;
-        return new StrategySaveResult(StrategySaveOutcome.NewVersion, saved,
-            $"« {current.DisplayName} » avait déjà des paris : elle est archivée avec son historique et " +
-            $"« {saved.DisplayName} » la remplace, avec un compte neuf de 100 € par bookmaker.");
+        _store.UpdateStrategy(id.Value, normalized);
+        var saved = _store.GetStrategy(id.Value)!;
+        return new StrategySaveResult(StrategySaveOutcome.Updated, saved,
+            saved.HasBets
+                ? $"Stratégie « {saved.DisplayName} » enregistrée : les nouveaux réglages comptent dès sa prochaine " +
+                  "décision, ses paris déjà placés et son historique restent."
+                : $"Stratégie « {saved.DisplayName} » enregistrée.");
     }
 
     private string? ValidateStrategy(long? id, string name, StrategyDefinition definition)

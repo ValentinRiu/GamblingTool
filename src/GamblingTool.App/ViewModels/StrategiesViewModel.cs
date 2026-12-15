@@ -174,8 +174,8 @@ public sealed partial class StrategiesViewModel : ObservableObject
         EditorNote = strategy.IsArchived
             ? $"Archivée le {Formats.ParisDateTime(strategy.ArchivedAt!.Value)} : elle ne parie plus, son historique reste dans ses comptes."
             : strategy.HasBets
-                ? $"Elle a déjà des paris : changer son type, ses paramètres ou sa mise créera la version {strategy.Version + 1} " +
-                  "(comptes neufs) et archivera celle-ci. Changer seulement le nom la garde telle quelle."
+                ? "Elle a déjà des paris : les changements comptent dès sa prochaine décision, ses paris et son " +
+                  "historique restent."
                 : "Pas encore de pari : les changements s'appliquent directement.";
     }
 

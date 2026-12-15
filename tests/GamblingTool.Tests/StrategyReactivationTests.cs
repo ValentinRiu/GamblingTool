@@ -33,19 +33,20 @@ public sealed class StrategyReactivationTests
     }
 
     [Fact]
-    public async Task An_old_version_cannot_come_back_while_its_later_version_is_current()
+    public async Task An_archived_strategy_cannot_come_back_while_a_current_one_has_its_name()
     {
         using var t = new TestApp(strategies: [new TestStrategy(Outsiders(0.5m), "winamax_fr")]);
         await t.App.RunCollectorPassAsync(Ct);
-        var v1 = t.App.GetStrategies(includeArchived: true).Single();
-        var v2 = t.App.SaveStrategy(v1.Id, Outsiders(0.2m)).Strategy!;
-        Assert.Equal(2, v2.Version);
+        var first = t.App.GetStrategies(includeArchived: true).Single();
+        t.App.ArchiveStrategy(first.Id);
+        var second = t.App.SaveStrategy(null, Outsiders(0.2m)).Strategy!;
+        Assert.Equal("Outsiders v2", second.DisplayName);
 
         Assert.Equal("« Outsiders v2 » porte déjà ce nom : archivez-la ou renommez-la d'abord.",
-            t.App.ReactivateStrategy(v1.Id));
+            t.App.ReactivateStrategy(first.Id));
 
-        t.App.ArchiveStrategy(v2.Id);
-        Assert.Null(t.App.ReactivateStrategy(v1.Id));
+        t.App.ArchiveStrategy(second.Id);
+        Assert.Null(t.App.ReactivateStrategy(first.Id));
     }
 
     [Fact]

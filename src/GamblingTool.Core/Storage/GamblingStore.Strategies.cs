@@ -112,7 +112,7 @@ internal sealed partial class GamblingStore
         return id;
     }
 
-    /// <summary>Changes a strategy in place (it has no bets, or only its name changes); its accounts follow.</summary>
+    /// <summary>Changes a strategy in place; its accounts follow (renamed with it).</summary>
     public void UpdateStrategy(long id, StrategyDefinition definition)
     {
         using var connection = Open();

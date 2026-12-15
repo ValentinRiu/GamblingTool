@@ -60,10 +60,10 @@ les lit à chaque passe) :
 - **Affecter** : le tableau « Bookmakers » coche, pour chaque stratégie, les bookmakers où elle parie. Chaque case
   cochée a son propre compte (100 € par cycle), nommé « Stratégie · bookmaker ». Décocher arrête les paris sans perdre
   le compte ; recocher le reprend. Le changement vaut à partir de la prochaine capture du matin.
-- **Versions** : modifier le type, les paramètres ou la mise d'une stratégie qui a déjà parié crée la version suivante
-  (« Outsiders v2 ») avec des comptes neufs sur les mêmes bookmakers, et archive l'ancienne avec ses paris : les
-  résultats de deux réglages ne se mélangent jamais. Sans pari, ou pour un simple changement de nom, la stratégie est
-  modifiée telle quelle. **Archiver** arrête une stratégie en gardant son historique.
+- **Modifier** une stratégie la garde telle quelle, avec ses comptes, ses paris et son historique : les nouveaux
+  réglages comptent dès sa prochaine décision, les paris déjà placés gardent les leurs. Le résultat global mélange
+  donc les réglages successifs ; pour comparer deux réglages, mieux vaut « Dupliquer ». **Archiver** arrête une
+  stratégie en gardant son historique.
 
 Juste après la capture du matin, chaque compte actif décide une fois pour la journée : ses propositions passent par
 les mêmes règles que les paris manuels (refusées si invalides, avec la raison dans le journal `strategy_log`). Un
@@ -85,7 +85,7 @@ compte de stratégie à sec se recharge seul.
   entre les deux plus faibles au plus 1 (ici 0,80) : pari sur A.
 - **Archivées** : la case « Afficher les stratégies archivées » les montre dans la liste. « Réactiver » remet une
   stratégie archivée en jeu avec ses règles, ses comptes et son historique, sur les bookmakers où elle a un compte
-  (refusé tant qu'une stratégie en cours porte le même nom, par exemple sa version suivante). « Dupliquer » ouvre une
+  (refusé tant qu'une stratégie en cours porte le même nom). « Dupliquer » ouvre une
   nouvelle stratégie avec les mêmes réglages, à modifier avant de l'enregistrer.
 - **Comparer matchs à 2 et 3 issues** : la collecte est commune à toutes les stratégies. Collecter les deux types
   (onglet Collecte, « Tous » ou une sélection), puis dupliquer la stratégie : une copie avec « Matchs sans nul

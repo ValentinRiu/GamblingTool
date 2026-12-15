@@ -159,8 +159,9 @@ La cote totale d'un combiné est le produit des cotes des sélections ; une sél
 
 ### Stratégies
 
-**`strategies`** : les stratégies définies dans l'onglet Stratégies. Une modification des règles d'une stratégie qui a
-déjà parié crée une nouvelle ligne (version suivante, `previous_id` vers l'ancienne, archivée).
+**`strategies`** : les stratégies définies dans l'onglet Stratégies. Une modification change la ligne en place (les
+paris gardent la cote et la mise de leur placement). Une nouvelle stratégie qui reprend le nom d'une stratégie archivée
+reçoit le numéro de version suivant.
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -170,7 +171,7 @@ déjà parié crée une nouvelle ligne (version suivante, `previous_id` vers l'a
 | `staking_mode`, `staking_value` | TEXT | `Fixed` (euros) ou `PercentOfBalance` (%), et la valeur. |
 | `parameters_json` | TEXT | Paramètres et filtres, en JSON. |
 | `created_at`, `archived_at` | TEXT | Archivée : ne parie plus. |
-| `previous_id` | INTEGER → `strategies.id` | Version précédente. |
+| `previous_id` | INTEGER → `strategies.id` | Version précédente (anciennes bases seulement : plus rempli). |
 
 **`strategy_assignments`** : une stratégie sur un bookmaker. Clé (`strategy_id`, `bookmaker`) ; `account_id` est le
 compte de ce couple ; `active` = 1 si la case est cochée.

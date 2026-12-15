@@ -63,9 +63,6 @@ public enum StrategySaveOutcome
 {
     Created,
     Updated,
-
-    /// <summary>The strategy had bets: a new version was created and the previous one archived.</summary>
-    NewVersion,
     Rejected,
 }
 
