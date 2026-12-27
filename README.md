@@ -91,12 +91,19 @@ compte de stratégie à sec se recharge seul.
   (onglet Collecte, « Tous » ou une sélection), puis dupliquer la stratégie : une copie avec « Matchs sans nul
   uniquement », une avec « Matchs avec nul uniquement ». Elles jouent sur les mêmes captures, en même temps.
 - **Repartir de zéro** (bouton sous la liste des stratégies, avec confirmation) : efface toutes les stratégies, tous
-  les comptes et tous les paris, compte Manuel compris, puis installe 8 stratégies de départ sur le bookmaker du compte
-  Manuel, avec 5 € fixes par pari. Ce sont 4 tranches de cotes `OddsRange` : favoris forts 1,15–1,45, favoris moyens
-  1,46–2,00, outsiders légers 2,01–3,00, gros outsiders 3,01 et plus. Chaque tranche existe aussi en « value 3 % »,
-  avec le filtre « Écart min avec la moyenne » à 3. Les cotes, scores et réglages collectés sont conservés, et les
-  nouvelles stratégies décident dès la passe suivante, sur la capture du matin déjà faite. Refusé pendant une passe
-  du collecteur.
+  les comptes et tous les paris, compte Manuel compris, puis installe 7 stratégies de départ `OddsRange`, à 5 € fixes
+  par pari, sur `winamax_fr` et `unibet_fr` (un compte par stratégie et bookmaker). Elles viennent du bilan de la
+  première session de test (16–26 décembre 2026) :
+  - Favoris moyens (tous matchs) : la plus faible cote, 1,46–2,00 ;
+  - Outsiders légers (2 issues) : la plus forte cote, 2,01–3,00, matchs sans nul ;
+  - Outsiders légers (tous matchs) : la plus forte cote, 2,01–3,00 ;
+  - Gros outsiders : la plus forte cote, 3,01 et plus ;
+  - Favori extérieur : la plus faible cote, 1,50–2,00, seulement si c'est l'équipe à l'extérieur (filtre Issues = 2) ;
+  - Outsider extérieur : la plus forte cote, 2,01–3,00, seulement si c'est l'équipe à l'extérieur ;
+  - Favori serré : la plus faible cote, 1,75–2,00 (matchs équilibrés).
+
+  Les cotes, scores et réglages collectés sont conservés, et les nouvelles stratégies décident dès la passe suivante,
+  sur la capture du matin déjà faite. Refusé pendant une passe du collecteur.
 - Un paramètre peut être un choix (`StrategyParameterKind.Choice`, liste déroulante dans l'éditeur), et une stratégie
   peut vérifier ses paramètres ensemble (`IDescribedStrategy.Validate`, ex. min ≤ max) à l'enregistrement.
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans

@@ -728,7 +728,7 @@ public sealed class GamblingToolApp : IDisposable
 
     /// <summary>
     /// Starts the simulation over: deletes every strategy, account and bet (manual ones included), gives the manual
-    /// account a fresh 100 € cycle, then installs <see cref="StarterStrategies"/> on the manual account's bookmaker.
+    /// account a fresh 100 € cycle, then installs <see cref="StarterStrategies"/> on their bookmakers.
     /// The collected data (events, odds, scores) and the settings stay. Refused while a collector pass runs.
     /// </summary>
     public SimulationResetResult ResetSimulation()
@@ -754,14 +754,18 @@ public sealed class GamblingToolApp : IDisposable
             var saved = SaveStrategy(null, definition);
             if (saved.Strategy is { } strategy)
             {
-                SetStrategyBookmaker(strategy.Id, _manualBookmaker, true);
+                foreach (var bookmaker in StarterStrategies.Bookmakers)
+                {
+                    SetStrategyBookmaker(strategy.Id, bookmaker, true);
+                }
                 installed.Add(strategy.DisplayName);
             }
         }
-        _log.Info($"Simulation remise à zéro : {installed.Count} stratégies installées sur {_manualBookmaker}.");
+        var where = string.Join(" et ", StarterStrategies.Bookmakers);
+        _log.Info($"Simulation remise à zéro : {installed.Count} stratégies installées sur {where}.");
         return new SimulationResetResult(true,
             $"Simulation remise à zéro : comptes et paris effacés, {installed.Count} stratégies installées sur " +
-            $"{_manualBookmaker}. Les cotes et résultats collectés sont conservés.", installed);
+            $"{where}. Les cotes et résultats collectés sont conservés.", installed);
     }
 
     /// <summary>Archives a strategy: it stops betting; its accounts, bets and journal stay.</summary>

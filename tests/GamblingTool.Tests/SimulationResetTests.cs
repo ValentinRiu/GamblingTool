@@ -27,16 +27,16 @@ public sealed class SimulationResetTests
         Assert.True(result.Done);
         Assert.Equal(
             [
-                "Favoris forts", "Favoris moyens", "Outsiders légers", "Gros outsiders",
-                "Favoris forts (value 3 %)", "Favoris moyens (value 3 %)", "Outsiders légers (value 3 %)",
-                "Gros outsiders (value 3 %)",
+                "Favoris moyens (tous matchs)", "Outsiders légers (2 issues)", "Outsiders légers (tous matchs)",
+                "Gros outsiders", "Favori extérieur", "Outsider extérieur", "Favori serré",
             ],
             result.InstalledStrategies);
         Assert.Equal(result.InstalledStrategies.Order(), t.App.GetStrategies(includeArchived: true)
             .Select(s => s.DisplayName).Order());
         var accounts = t.App.GetAccounts();
-        Assert.Equal(9, accounts.Count);
-        Assert.All(accounts, a => Assert.Equal((100m, "winamax_fr"), (a.Balance, a.Bookmaker)));
+        Assert.Equal(15, accounts.Count);
+        Assert.All(accounts, a => Assert.Equal(100m, a.Balance));
+        Assert.Equal(7, accounts.Count(a => a.Bookmaker == "unibet_fr"));
         Assert.All(accounts, a => Assert.Empty(t.App.GetBets(a.Id)));
         Assert.NotEmpty(t.App.GetUpcomingEvents());
 
@@ -46,25 +46,20 @@ public sealed class SimulationResetTests
         Assert.Equal(0, pass.CreditsSpent);
         string[] Picks(string name) => t.App.GetBets(accounts.Single(a => a.Name == $"{name} · winamax_fr").Id)
             .Select(b => b.Selections[0].Outcome).Order().ToArray();
-        Assert.Equal(["Paris Saint Germain"], Picks("Favoris moyens"));
+        // Winamax: PSG-Lyon 1.55 / 4.30 / 5.20, OM-Lille 2.10 / 3.35 / 3.40.
+        Assert.Equal(["Paris Saint Germain"], Picks("Favoris moyens (tous matchs)"));
         Assert.Equal(["Lille", "Lyon"], Picks("Gros outsiders"));
-        Assert.Empty(Picks("Favoris forts"));
+        Assert.Empty(Picks("Favori extérieur")); // PSG plays at home.
+        Assert.Empty(Picks("Outsiders légers (2 issues)")); // Football has a draw.
     }
 
     [Fact]
-    public void The_starter_strategies_are_valid_and_their_odds_bands_do_not_overlap()
+    public void The_starter_strategies_are_valid()
     {
         using var t = new TestApp();
         foreach (var definition in StarterStrategies.All)
         {
             Assert.True(t.App.SaveStrategy(null, definition).Accepted, definition.Name);
-        }
-        var bands = StarterStrategies.All.Take(4)
-            .Select(d => (Min: d.Parameters.Decimal("MinOdds"), Max: d.Parameters.Decimal("MaxOdds", decimal.MaxValue)))
-            .ToList();
-        for (var i = 1; i < bands.Count; i++)
-        {
-            Assert.True(bands[i].Min > bands[i - 1].Max);
         }
     }
 }
