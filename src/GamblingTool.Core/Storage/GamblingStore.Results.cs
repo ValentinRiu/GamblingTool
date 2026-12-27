@@ -14,10 +14,12 @@ internal sealed partial class GamblingStore
     /// Sports with events kicked off in (notBefore, startedBefore] still waiting for a result, in the order their scores
     /// should be fetched: sports with open selections first (most open selections first), then the others (most
     /// awaiting events first). Sports whose scores were already asked for after <paramref name="checkedAfter"/> are
-    /// left out, so that a pass run again right away pays nothing.
+    /// left out, so that a pass run again right away pays nothing. A sport with an event still in play (kicked off in
+    /// (startedBefore, now]) waits for it, so that one call settles the whole evening, unless one of its awaiting events
+    /// kicked off before <paramref name="waitNoLongerThan"/>.
     /// </summary>
     public IReadOnlyList<string> GetSportsAwaitingResults(DateTimeOffset startedBefore, DateTimeOffset notBefore,
-        DateTimeOffset checkedAfter)
+        DateTimeOffset checkedAfter, DateTimeOffset now, DateTimeOffset waitNoLongerThan)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
@@ -31,10 +33,15 @@ internal sealed partial class GamblingStore
               AND NOT EXISTS (SELECT 1 FROM api_calls c
                               WHERE c.kind = 'Scores' AND c.sport_key = e.sport_key AND c.at > $checkedAfter)
             GROUP BY e.sport_key
+            HAVING MIN(e.commence_time) <= $waitLimit
+                OR NOT EXISTS (SELECT 1 FROM events p
+                               WHERE p.sport_key = e.sport_key AND p.status = 'Upcoming'
+                                 AND p.commence_time > $before AND p.commence_time <= $now)
             ORDER BY open_selections > 0 DESC, open_selections DESC, awaiting DESC, e.sport_key;
             """;
         Bind(cmd, ("$before", Iso.Format(startedBefore)), ("$notBefore", Iso.Format(notBefore)),
-            ("$checkedAfter", Iso.Format(checkedAfter)));
+            ("$checkedAfter", Iso.Format(checkedAfter)), ("$now", Iso.Format(now)),
+            ("$waitLimit", Iso.Format(waitNoLongerThan)));
         using var reader = cmd.ExecuteReader();
         var result = new List<string>();
         while (reader.Read())

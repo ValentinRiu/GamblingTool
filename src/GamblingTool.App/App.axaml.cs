@@ -26,6 +26,7 @@ public partial class App : Application
                 MonthlyCreditCap = settings.MonthlyCreditCap,
                 MorningOddsBudgetPercent = settings.MorningOddsBudgetPercent,
                 ClosingOddsEnabled = settings.ClosingOddsEnabled,
+                ClosingOddsOnlyForBets = settings.ClosingOddsOnlyForBets,
                 SportExclusionThreshold = settings.SportExclusionThreshold,
                 ManualBookmaker = settings.ManualBookmaker,
                 // Passes run from the interface are logged next to the collector's, in their own files.

@@ -29,16 +29,18 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   jamais : chaque jour, il peut dépenser (plafond − crédits déjà consommés ce mois-ci avant aujourd'hui) / jours restants
   dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
   d'événements d'abord), scores des sports avec des paris en cours, autres scores. Chaque appel est journalisé avec son
-  coût dans la table `api_calls`.
+  coût dans la table `api_calls`. Les scores d'un sport attendent qu'aucun de ses matchs ne soit en cours (coup
+  d'envoi il y a moins de 2 heures) : un seul appel règle toute la soirée, sans attendre plus de 12 heures.
   `MorningOddsBudgetPercent` (60 par défaut) : part du budget du jour que les cotes du matin peuvent prendre ; le reste
   est gardé pour les scores (sans eux, les paris ne sont jamais réglés) et les clôtures. 100 ne garde rien.
   `ClosingOddsEnabled` (`true` par défaut) active les captures de clôture : une passe capture les cotes des événements
   qui commencent dans les 30 minutes et n'en ont pas encore, en dernier dans le budget. Une clôture manquée est
-  enregistrée comme trou de collecte.
+  enregistrée comme trou de collecte. `ClosingOddsOnlyForBets` (`true` par défaut) ne capture la clôture que des
+  matchs qui ont un pari, les seuls où l'écart avec la clôture est mesuré : bien moins de crédits.
   `SportExclusionThreshold` (5 par défaut, 0 pour désactiver) règle l'exclusion automatique : un sport est exclu des
   paris quand ses N derniers événements terminés n'ont tous obtenu aucun résultat (non réglables, 3 jours après le
-  coup d'envoi). Ses cotes et ses scores continuent d'être demandés : dès qu'un résultat revient, il est de nouveau
-  ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
+  coup d'envoi). Il n'est plus collecté (nouvel essai une fois par semaine), mais les scores de ses matchs déjà
+  enregistrés continuent d'être demandés : dès qu'un résultat revient, il est de nouveau ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
   `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel ;
 - `gamblingtool.db` : la base SQLite ;
 - `logs/` : les journaux, un fichier par jour (heure de Paris) et par programme, `collector-2026-12-04.log` pour le

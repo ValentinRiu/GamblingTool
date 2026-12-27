@@ -35,6 +35,12 @@ public sealed class GamblingToolOptions
     public bool ClosingOddsEnabled { get; init; }
 
     /// <summary>
+    /// Closing captures only for events with a bet, the only ones whose closing line value is measured: fewer
+    /// credits, and no missed closing recorded for the others.
+    /// </summary>
+    public bool ClosingOddsOnlyForBets { get; init; }
+
+    /// <summary>
     /// A sport is excluded from betting when its last N finished events all ended unsettleable (no result within
     /// 3 days). 0 disables the exclusion.
     /// </summary>
@@ -96,6 +102,12 @@ public sealed class GamblingToolApp : IDisposable
     /// <summary>Missed closings are only looked for this far back.</summary>
     private static readonly TimeSpan ClosingLookBack = TimeSpan.FromDays(3);
 
+    /// <summary>
+    /// Scores wait while a game of the sport is still in play, one call then settling the evening, but no longer than
+    /// this after the oldest awaiting kick-off.
+    /// </summary>
+    public static readonly TimeSpan ScoresMaxWait = TimeSpan.FromHours(12);
+
     /// <summary>A sport's scores are asked for at most once in this interval.</summary>
     public static readonly TimeSpan ScoresRecheckInterval = TimeSpan.FromHours(1);
 
@@ -113,6 +125,7 @@ public sealed class GamblingToolApp : IDisposable
     private readonly string _lockPath;
     private readonly bool _closingOddsEnabled;
     private readonly int _sportExclusionThreshold;
+    private readonly bool _closingOnlyForBets;
     private readonly StrategyCatalog _catalog;
     private readonly string _manualBookmaker;
 
@@ -122,6 +135,7 @@ public sealed class GamblingToolApp : IDisposable
         _monthlyCreditCap = options.MonthlyCreditCap;
         _morningOddsBudgetPercent = Math.Clamp(options.MorningOddsBudgetPercent, 0, 100);
         _closingOddsEnabled = options.ClosingOddsEnabled;
+        _closingOnlyForBets = options.ClosingOddsOnlyForBets;
         _sportExclusionThreshold = Math.Max(0, options.SportExclusionThreshold);
         _store = new GamblingStore(options.DatabasePath);
         _lockPath = Path.GetFullPath(options.DatabasePath) + ".collector.lock";
@@ -318,7 +332,8 @@ public sealed class GamblingToolApp : IDisposable
         var scoresSkipped = new List<string>();
         var scoreErrors = new List<string>();
         foreach (var sportKey in _store.GetSportsAwaitingResults(
-                     now - ResultCheckDelay, now - ResultDeadline, now - ScoresRecheckInterval))
+                     now - ResultCheckDelay, now - ResultDeadline, now - ScoresRecheckInterval, now,
+                     now - ScoresMaxWait))
         {
             if (!CanAfford(CreditCosts.ScoresWithDaysFrom))
             {
@@ -356,7 +371,7 @@ public sealed class GamblingToolApp : IDisposable
         if (_closingOddsEnabled)
         {
             var closingUntil = now + ClosingWindow;
-            foreach (var (sportKey, eventIds) in _store.GetClosingDue(now, closingUntil))
+            foreach (var (sportKey, eventIds) in _store.GetClosingDue(now, closingUntil, _closingOnlyForBets))
             {
                 if (!CanAfford(CreditCosts.Odds))
                 {
@@ -372,7 +387,7 @@ public sealed class GamblingToolApp : IDisposable
             if (_store.PreviousClosingRunStart(runId) is { } previous)
             {
                 var since = previous > now - ClosingLookBack ? previous : now - ClosingLookBack;
-                _store.RecordMissedClosings(since, now);
+                _store.RecordMissedClosings(since, now, _closingOnlyForBets);
             }
         }
 

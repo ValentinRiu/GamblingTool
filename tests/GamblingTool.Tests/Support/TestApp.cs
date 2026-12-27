@@ -23,8 +23,10 @@ internal sealed class TestApp : IDisposable
         int? monthlyCreditCap = null, bool closingOddsEnabled = false,
         int sportExclusionThreshold = GamblingToolApp.DefaultSportExclusionThreshold,
         IReadOnlyList<TestStrategy>? strategies = null, StrategyCatalog? catalog = null,
-        string manualBookmaker = "winamax_fr", IAppLog? log = null, int morningOddsBudgetPercent = 100)
+        string manualBookmaker = "winamax_fr", IAppLog? log = null, int morningOddsBudgetPercent = 100,
+        bool closingOnlyForBets = false)
     {
+        _closingOnlyForBets = closingOnlyForBets;
         _log = log;
         _morningOddsBudgetPercent = morningOddsBudgetPercent;
         _catalog = catalog;
@@ -63,6 +65,7 @@ internal sealed class TestApp : IDisposable
     public string DatabasePath => Path.Combine(_directory, "test.db");
     private readonly int? _monthlyCreditCap;
     private readonly bool _closingOddsEnabled;
+    private readonly bool _closingOnlyForBets;
     private readonly int _sportExclusionThreshold;
     private readonly StrategyCatalog? _catalog;
     private readonly string _manualBookmaker;
@@ -79,6 +82,7 @@ internal sealed class TestApp : IDisposable
         HttpHandler = Api,
         MonthlyCreditCap = monthlyCreditCap ?? _monthlyCreditCap,
         ClosingOddsEnabled = _closingOddsEnabled,
+        ClosingOddsOnlyForBets = _closingOnlyForBets,
         SportExclusionThreshold = _sportExclusionThreshold,
         StrategyCatalog = _catalog,
         ManualBookmaker = _manualBookmaker,

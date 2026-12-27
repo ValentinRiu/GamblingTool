@@ -118,6 +118,30 @@ public sealed class ClosingOddsTests
     }
 
     [Fact]
+    public async Task Only_events_with_a_bet_get_a_closing_capture_when_asked()
+    {
+        var t = new TestApp(closingOddsEnabled: true, closingOnlyForBets: true);
+        using var _ = t;
+        await t.App.RunCollectorPassAsync(Ct);
+        t.Api.AnswerFixture(LigueOneOdds, "odds_soccer_france_ligue_one_later.json")
+            .Answer(LigueOneScores, "[]").Answer("/v4/sports/soccer_epl/scores", "[]");
+        var account = t.App.GetManualAccount().Id;
+        Assert.True(t.App.PlaceBet(PlaceBetRequest.Single(account, 10, PsgLyon, "Lyon")).Accepted);
+
+        // OM-Lille has no bet: no call, and no missed closing recorded after kick-off.
+        t.Clock.SetUtcNow(Utc(16, 40));
+        Assert.Equal(0, (await t.App.RunCollectorPassAsync(Ct)).ClosingCalls);
+        t.Clock.SetUtcNow(Utc(17, 30));
+        Assert.Empty((await t.App.RunCollectorPassAsync(Ct)).NewGaps);
+
+        // PSG-Lyon has one.
+        t.Clock.SetUtcNow(Utc(19, 20));
+        Assert.Equal(1, (await t.App.RunCollectorPassAsync(Ct)).ClosingCalls);
+        Assert.Contains(t.App.GetOddsHistory(PsgLyon), s => s.Kind == SnapshotKind.Closing);
+        Assert.DoesNotContain(t.App.GetOddsHistory(OmLosc), s => s.Kind == SnapshotKind.Closing);
+    }
+
+    [Fact]
     public async Task A_bet_shows_the_closing_odds_of_its_selection()
     {
         using var t = await MorningAsync();

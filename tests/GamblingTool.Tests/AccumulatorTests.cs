@@ -120,7 +120,7 @@ public sealed class AccumulatorTests
         using var t = await MorningAsync();
         var bet = Place(t, 10, (PsgLyon, Psg), (OmLosc, "Marseille"));
 
-        var partial = await SettleAtAsync(t, new DateTimeOffset(2026, 12, 2, 20, 30, 0, TimeSpan.Zero),
+        var partial = await SettleAtAsync(t, new DateTimeOffset(2026, 12, 2, 19, 30, 0, TimeSpan.Zero),
             "scores_soccer_france_ligue_one_om_final_only.json", bet);
 
         Assert.Equal(BetStatus.Open, partial.Status);

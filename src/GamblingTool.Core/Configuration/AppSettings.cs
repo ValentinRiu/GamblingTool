@@ -22,6 +22,12 @@ public sealed record AppSettings
     public bool ClosingOddsEnabled { get; init; } = true;
 
     /// <summary>
+    /// Closing captures only for the events with a bet (true by default): the closing line value is only measured
+    /// on bets, and the credits go further.
+    /// </summary>
+    public bool ClosingOddsOnlyForBets { get; init; } = true;
+
+    /// <summary>
     /// A sport is excluded from betting when this many of its most recent finished events all got no result
     /// (0 disables the exclusion).
     /// </summary>

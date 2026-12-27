@@ -100,6 +100,7 @@ try
         MonthlyCreditCap = settings.MonthlyCreditCap,
         MorningOddsBudgetPercent = settings.MorningOddsBudgetPercent,
         ClosingOddsEnabled = settings.ClosingOddsEnabled,
+        ClosingOddsOnlyForBets = settings.ClosingOddsOnlyForBets,
         SportExclusionThreshold = settings.SportExclusionThreshold,
         ManualBookmaker = settings.ManualBookmaker,
         Log = fileLog,

@@ -10,7 +10,7 @@ internal sealed partial class GamblingStore
     /// sport with the earliest kick-off first.
     /// </summary>
     public IReadOnlyList<(string SportKey, IReadOnlyList<string> EventIds)> GetClosingDue(DateTimeOffset now,
-        DateTimeOffset until)
+        DateTimeOffset until, bool onlyWithBets = false)
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
@@ -18,9 +18,10 @@ internal sealed partial class GamblingStore
             SELECT e.sport_key, e.id FROM events e
             WHERE e.status = 'Upcoming' AND e.commence_time > $now AND e.commence_time <= $until
               AND NOT EXISTS (SELECT 1 FROM closing_captures c WHERE c.event_id = e.id)
+              AND ($onlyBets = 0 OR EXISTS (SELECT 1 FROM selections s WHERE s.event_id = e.id))
             ORDER BY e.commence_time, e.sport_key, e.id;
             """;
-        Bind(cmd, ("$now", Iso.Format(now)), ("$until", Iso.Format(until)));
+        Bind(cmd, ("$now", Iso.Format(now)), ("$until", Iso.Format(until)), ("$onlyBets", onlyWithBets));
         using var reader = cmd.ExecuteReader();
         var due = new List<(string SportKey, List<string> EventIds)>();
         while (reader.Read())
@@ -66,23 +67,28 @@ internal sealed partial class GamblingStore
     /// <summary>
     /// Records a ClosingMissed gap for each event that kicked off in (since, now] without closing capture, once.
     /// </summary>
-    public void RecordMissedClosings(DateTimeOffset since, DateTimeOffset now)
+    public void RecordMissedClosings(DateTimeOffset since, DateTimeOffset now, bool onlyWithBets = false)
     {
         using var connection = Open();
         using var tx = connection.BeginTransaction();
-        var bounds = new (string, object?)[] { ("$since", Iso.Format(since)), ("$now", Iso.Format(now)) };
+        var bounds = new (string, object?)[]
+        {
+            ("$since", Iso.Format(since)), ("$now", Iso.Format(now)), ("$onlyBets", onlyWithBets),
+        };
         Execute(connection, tx, """
             INSERT INTO collection_gaps (kind, detected_at, sport_key, event_id, detail)
             SELECT 'ClosingMissed', $now, e.sport_key, e.id, 'Pas de capture de clôture avant le coup d''envoi.'
             FROM events e
             WHERE e.commence_time > $since AND e.commence_time <= $now
-              AND NOT EXISTS (SELECT 1 FROM closing_captures c WHERE c.event_id = e.id);
+              AND NOT EXISTS (SELECT 1 FROM closing_captures c WHERE c.event_id = e.id)
+              AND ($onlyBets = 0 OR EXISTS (SELECT 1 FROM selections s WHERE s.event_id = e.id));
             """, bounds);
         Execute(connection, tx, """
             INSERT INTO closing_captures (event_id, attempted_at, missed)
             SELECT e.id, $now, 1 FROM events e
             WHERE e.commence_time > $since AND e.commence_time <= $now
-              AND NOT EXISTS (SELECT 1 FROM closing_captures c WHERE c.event_id = e.id);
+              AND NOT EXISTS (SELECT 1 FROM closing_captures c WHERE c.event_id = e.id)
+              AND ($onlyBets = 0 OR EXISTS (SELECT 1 FROM selections s WHERE s.event_id = e.id));
             """, bounds);
         tx.Commit();
     }

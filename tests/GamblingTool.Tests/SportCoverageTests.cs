@@ -75,6 +75,27 @@ public sealed class SportCoverageTests
     }
 
     [Fact]
+    public async Task Scores_wait_until_no_game_of_the_sport_is_in_play()
+    {
+        using var t = new TestApp();
+        await t.App.RunCollectorPassAsync(Ct);
+        t.Api.NoNewEvents()
+            .AnswerFixture(LigueOneScores, "scores_soccer_france_ligue_one_final.json")
+            .Answer(EplScores, "[]");
+
+        // 20:30: OM-Lille (17:00) is over, but PSG-Lyon (19:45) is still in play: Ligue 1 waits.
+        t.Clock.SetUtcNow(Utc(2, 20, 30));
+        await t.App.RunCollectorPassAsync(Ct);
+        Assert.Empty(t.Api.RequestsTo(LigueOneScores));
+
+        // 22:00: both are over, one call settles the evening.
+        t.Clock.SetUtcNow(Utc(2, 22));
+        await t.App.RunCollectorPassAsync(Ct);
+        Assert.Single(t.Api.RequestsTo(LigueOneScores));
+        Assert.Equal(EventStatus.Completed, t.App.GetEvent("ev-l1-psg-lyon")!.Status);
+    }
+
+    [Fact]
     public async Task A_sport_without_results_is_no_longer_collected_whatever_the_mode()
     {
         using var t = await AfterEplResultIsLostAsync(threshold: 1);
