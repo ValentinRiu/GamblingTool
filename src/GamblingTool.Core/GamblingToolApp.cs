@@ -416,6 +416,16 @@ public sealed class GamblingToolApp : IDisposable
         }
     }
 
+    /// <summary>
+    /// What strategies bet on: upcoming events with odds, of the sports collected now only, so that a change of the
+    /// collected sports applies at once, even to odds captured before it.
+    /// </summary>
+    private List<MarketEvent> CollectedMarket(DateTimeOffset now)
+    {
+        var collected = _store.GetSportCollection(now, _sportExclusionThreshold).CollectedKeys;
+        return _store.GetMarketEvents(now).Where(e => collected.Contains(e.SportKey)).ToList();
+    }
+
     private StrategyPassResult RunStrategies(DateTimeOffset window, DateTimeOffset now)
     {
         var assignments = _store.GetActiveAssignments();
@@ -448,7 +458,7 @@ public sealed class GamblingToolApp : IDisposable
             {
                 continue;
             }
-            market ??= _store.GetMarketEvents(now);
+            market ??= CollectedMarket(now);
             var (p, r, f, x, proposals) = Decide(strategy, accountId, market, window, now);
             _store.RecordDecision(window, accountId, now, proposals, p, r, f, x);
             decided++;

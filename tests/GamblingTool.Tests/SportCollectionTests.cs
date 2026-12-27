@@ -168,4 +168,23 @@ public sealed class SportCollectionTests
         Assert.Null(StrategyFilters.EventRejection(threeWay, StrategyParameters.Of(), "winamax_fr", now));
         Assert.Contains(StrategyFilters.ParameterInfos, p => p is { Name: "NoDraw", Kind: StrategyParameterKind.Boolean });
     }
+
+    [Fact]
+    public async Task Strategies_only_bet_on_the_sports_collected_now_even_on_odds_captured_before()
+    {
+        // Morning capture of every sport, then the collection is narrowed to Ligue 1 and a strategy is added.
+        using var t = new TestApp();
+        await t.App.RunCollectorPassAsync(Ct);
+        t.App.SetSportCollectionMode(SportCollectionMode.Selected);
+        Assert.True(t.App.SetSportsSelected(["soccer_france_ligue_one"], true));
+        t.AddStrategy(new TestStrategy(new StrategyDefinition("Favoris", "OddsRange", Staking.FixedAmount(5),
+            StrategyParameters.Of(("Target", "Lowest"), ("GapBetween", "Lowest"))), "betclic_fr"));
+
+        t.Clock.SetUtcNow(TestApp.Morning.AddMinutes(30));
+        await t.App.RunCollectorPassAsync(Ct);
+
+        // Betclic prices PSG-Lyon (Ligue 1) and Arsenal-Chelsea (EPL): only the first one is bet on.
+        var account = t.App.GetAccounts().Single(a => a.Name == "Favoris · betclic_fr");
+        Assert.Equal(["ev-l1-psg-lyon"], t.App.GetOpenBets(account.Id).Select(b => b.Selections.Single().EventId));
+    }
 }
