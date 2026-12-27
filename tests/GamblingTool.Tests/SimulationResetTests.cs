@@ -28,15 +28,16 @@ public sealed class SimulationResetTests
         Assert.Equal(
             [
                 "Favoris moyens (tous matchs)", "Outsiders légers (2 issues)", "Outsiders légers (tous matchs)",
-                "Gros outsiders", "Favori extérieur", "Outsider extérieur", "Favori serré",
+                "Gros outsiders", "Favori extérieur", "Outsider extérieur", "Favori serré", "Combiné 2 favoris",
+                "Combiné 2 favoris extérieurs",
             ],
             result.InstalledStrategies);
         Assert.Equal(result.InstalledStrategies.Order(), t.App.GetStrategies(includeArchived: true)
             .Select(s => s.DisplayName).Order());
         var accounts = t.App.GetAccounts();
-        Assert.Equal(15, accounts.Count);
+        Assert.Equal(19, accounts.Count);
         Assert.All(accounts, a => Assert.Equal(100m, a.Balance));
-        Assert.Equal(7, accounts.Count(a => a.Bookmaker == "unibet_fr"));
+        Assert.Equal(9, accounts.Count(a => a.Bookmaker == "unibet_fr"));
         Assert.All(accounts, a => Assert.Empty(t.App.GetBets(a.Id)));
         Assert.NotEmpty(t.App.GetUpcomingEvents());
 

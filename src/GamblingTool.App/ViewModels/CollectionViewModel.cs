@@ -82,7 +82,10 @@ public sealed partial class CollectionViewModel(GamblingToolApp core) : Observab
 
         var collected = collection.Sports.Where(s => s.Active && collection.IsCollected(s)).ToList();
         Summary = $"{collected.Count} sport(s) actif(s) collecté(s) sur {collection.Sports.Count(s => s.Active)}, " +
-            $"{collected.Sum(s => s.UpcomingEvents)} match(s) à venir enregistré(s).";
+            $"{collected.Sum(s => s.UpcomingEvents)} match(s) à venir enregistré(s)." +
+            (collection.Sports.Count(s => s.NoResults) is > 0 and var noResults
+                ? $" {noResults} sport(s) exclu(s) faute de résultats dans l'API : jamais collectés, retentés une fois par semaine."
+                : "");
 
         var usage = core.GetCreditUsage();
         Budget = usage.DayBudget is { } day
@@ -115,12 +118,13 @@ public sealed class CollectionSportRowViewModel(CollectionSport sport, bool coll
 
     public int UpcomingEvents => sport.UpcomingEvents;
 
-    public string State => !sport.Active ? "hors saison" : collected ? "collecté" : "ignoré";
+    public string State => sport.NoResults ? "exclu : pas de résultats"
+        : !sport.Active ? "hors saison" : collected ? "collecté" : "ignoré";
 
     public bool IsCollected => collected && sport.Active;
 
     /// <summary>Checkboxes only change anything in the "Ma sélection" mode.</summary>
-    public bool CanEdit => canEdit;
+    public bool CanEdit => canEdit && !sport.NoResults;
 
     public bool Selected
     {

@@ -272,7 +272,7 @@ public sealed class GamblingToolApp : IDisposable
             sportsListed = sports.Count;
 
             // Only the collected sports are listed: the others would get events without odds.
-            var collected = _store.GetSportCollection(now).CollectedKeys;
+            var collected = _store.GetSportCollection(now, _sportExclusionThreshold).CollectedKeys;
             var listed = new List<(string SportKey, int EventCount)>();
             foreach (var sport in sports.Where(s => s.Active && !s.HasOutrights && collected.Contains(s.Key)))
             {
@@ -292,7 +292,7 @@ public sealed class GamblingToolApp : IDisposable
 
         int snapshots = 0, oddsCalls = 0;
         var oddsSkipped = new List<string>();
-        var collectedNow = _store.GetSportCollection(now).CollectedKeys;
+        var collectedNow = _store.GetSportCollection(now, _sportExclusionThreshold).CollectedKeys;
         foreach (var sportKey in _store.GetPendingMorningSports(window))
         {
             if (!collectedNow.Contains(sportKey))
@@ -898,7 +898,8 @@ public sealed class GamblingToolApp : IDisposable
 
     /// <summary>Result coverage of every sport with stored events, and whether it is excluded from betting.</summary>
     /// <summary>Which sports the collector spends credits on, and every known sport.</summary>
-    public SportCollection GetSportCollection() => _store.GetSportCollection(_time.GetUtcNow());
+    public SportCollection GetSportCollection() =>
+        _store.GetSportCollection(_time.GetUtcNow(), _sportExclusionThreshold);
 
     /// <summary>Collects every sport, the sports without draw only, or the checked sports.</summary>
     public void SetSportCollectionMode(SportCollectionMode mode) => _store.SetSportCollectionMode(mode);

@@ -91,7 +91,7 @@ compte de stratégie à sec se recharge seul.
   (onglet Collecte, « Tous » ou une sélection), puis dupliquer la stratégie : une copie avec « Matchs sans nul
   uniquement », une avec « Matchs avec nul uniquement ». Elles jouent sur les mêmes captures, en même temps.
 - **Repartir de zéro** (bouton sous la liste des stratégies, avec confirmation) : efface toutes les stratégies, tous
-  les comptes et tous les paris, compte Manuel compris, puis installe 7 stratégies de départ `OddsRange`, à 5 € fixes
+  les comptes et tous les paris, compte Manuel compris, puis installe 9 stratégies de départ (`OddsRange` et `Combo`), à 5 € fixes
   par pari, sur `winamax_fr` et `unibet_fr` (un compte par stratégie et bookmaker). Elles viennent du bilan de la
   première session de test (16–26 décembre 2026) :
   - Favoris moyens (tous matchs) : la plus faible cote, 1,46–2,00 ;
@@ -100,10 +100,16 @@ compte de stratégie à sec se recharge seul.
   - Gros outsiders : la plus forte cote, 3,01 et plus ;
   - Favori extérieur : la plus faible cote, 1,50–2,00, seulement si c'est l'équipe à l'extérieur (filtre Issues = 2) ;
   - Outsider extérieur : la plus forte cote, 2,01–3,00, seulement si c'est l'équipe à l'extérieur ;
-  - Favori serré : la plus faible cote, 1,75–2,00 (matchs équilibrés).
+  - Favori serré : la plus faible cote, 1,75–2,00 (matchs équilibrés) ;
+  - Combiné 2 favoris : combinés de 2 favoris cotés 1,30–1,60, jusqu'à 3 par jour (`Combo`) ;
+  - Combiné 2 favoris extérieurs : combinés de 2 favoris à l'extérieur cotés 1,50–2,00, jusqu'à 3 par jour.
 
   Les cotes, scores et réglages collectés sont conservés, et les nouvelles stratégies décident dès la passe suivante,
   sur la capture du matin déjà faite. Refusé pendant une passe du collecteur.
+- `Combo` : des combinés faits avec les issues que retiendrait `OddsRange` (mêmes réglages). Les sélections qui passent
+  les filtres sont classées, les plus sûres d'abord (`Order` = `Safest`) ou les matchs les plus proches (`Soonest`),
+  puis regroupées par `Legs` (2 à 10) sur des matchs différents : au plus `Combos` combinés par jour (1 par défaut).
+  Un groupe incomplet est abandonné, et un filtre écarte une sélection sans faire tomber tout le combiné.
 - Un paramètre peut être un choix (`StrategyParameterKind.Choice`, liste déroulante dans l'éditeur), et une stratégie
   peut vérifier ses paramètres ensemble (`IDescribedStrategy.Validate`, ex. min ≤ max) à l'enregistrement.
 - Nouvelle stratégie : une classe publique de `GamblingTool.Core` qui implémente `IStrategy` (constructeur sans
@@ -125,6 +131,12 @@ baseball, MMA et NHL sans nul ; football, rugby, handball, hockey européen avec
 nouveaux tournois de tennis, par exemple, sont pris automatiquement. Les matchs déjà enregistrés d'un sport ignoré
 gardent leurs scores, pour que leurs paris soient réglés. L'onglet rappelle aussi le budget du jour et la part réservée
 aux cotes du matin.
+
+**Sports sans résultats** : quand les derniers matchs terminés d'un sport sont tous restés sans score (5 par défaut,
+`SportExclusionThreshold`), l'API ne donne pas ses résultats (MMA, hockey finlandais, NBL… selon les périodes). Ses
+paris ne pourraient jamais être réglés : il est exclu des paris et n'est plus collecté, quel que soit le mode, et
+l'onglet l'affiche « exclu : pas de résultats ». Il est retenté une fois par semaine, au cas où les résultats
+reviendraient ; un résultat obtenu le remet en jeu.
 
 Le filtre de stratégie **Matchs sans nul uniquement** écarte, lui, les matchs qu'un bookmaker au moins cote avec un nul.
 

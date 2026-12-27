@@ -5,10 +5,28 @@ internal sealed partial class GamblingStore
 {
     private const string CollectionModeSetting = "collection_mode";
 
-    /// <summary>The mode and every sport ever listed (outrights excluded), active ones first, by group and title.</summary>
-    public SportCollection GetSportCollection(DateTimeOffset now)
+    /// <summary>How long a sport without results stays out of the collection before it is tried again.</summary>
+    public static readonly TimeSpan NoResultsRetry = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The mode and every sport ever listed (outrights excluded), active ones first, by group and title. Sports
+    /// excluded for lack of results (<paramref name="exclusionThreshold"/>, see <see cref="GetSportCoverage"/>) are
+    /// marked <see cref="CollectionSport.NoResults"/>, unless their latest stored event is older than
+    /// <see cref="NoResultsRetry"/>: then they are collected once more, to see whether results came back.
+    /// </summary>
+    public SportCollection GetSportCollection(DateTimeOffset now, int exclusionThreshold)
     {
         using var connection = Open();
+        var noResults = new HashSet<string>();
+        foreach (var excluded in ReadSportCoverage(connection, null, exclusionThreshold).Where(c => c.IsExcluded))
+        {
+            var latest = Scalar(connection, null, "SELECT MAX(commence_time) FROM events WHERE sport_key = $key;",
+                ("$key", excluded.Key)) as string;
+            if (latest is not null && Iso.Parse(latest) > now - NoResultsRetry)
+            {
+                noResults.Add(excluded.Key);
+            }
+        }
         var mode = Scalar(connection, null, "SELECT value FROM app_settings WHERE key = $key;",
             ("$key", CollectionModeSetting)) is string text && Enum.TryParse<SportCollectionMode>(text, out var parsed)
             ? parsed
@@ -29,7 +47,8 @@ internal sealed partial class GamblingStore
         while (r.Read())
         {
             sports.Add(new CollectionSport(r.GetString(0), r.GetString(1), r.GetString(2), r.GetBoolean(3),
-                r.IsDBNull(4) ? null : r.GetInt64(4) == 1, r.GetBoolean(5), r.GetInt32(6)));
+                r.IsDBNull(4) ? null : r.GetInt64(4) == 1, r.GetBoolean(5), r.GetInt32(6),
+                noResults.Contains(r.GetString(0))));
         }
         return new SportCollection(mode, sports);
     }

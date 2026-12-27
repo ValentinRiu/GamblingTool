@@ -75,6 +75,31 @@ public sealed class SportCoverageTests
     }
 
     [Fact]
+    public async Task A_sport_without_results_is_no_longer_collected_whatever_the_mode()
+    {
+        using var t = await AfterEplResultIsLostAsync(threshold: 1);
+        t.App.SetSportCollectionMode(SportCollectionMode.Selected);
+        Assert.True(t.App.SetSportsSelected([Epl, LigueOne], true));
+
+        var collection = t.App.GetSportCollection();
+        Assert.True(collection.Sports.Single(s => s.Key == Epl).NoResults);
+        Assert.Equal([LigueOne], collection.CollectedKeys);
+
+        // The next window lists and prices Ligue 1 only.
+        t.Api.Requests.Clear();
+        t.Api.NoNewEvents().Answer(LigueOneScores, "[]").Answer(EplScores, "[]");
+        t.Clock.SetUtcNow(Utc(6, 7));
+        await t.App.RunCollectorPassAsync(Ct);
+        Assert.Empty(t.Api.RequestsTo($"/v4/sports/{Epl}/events"));
+        Assert.Empty(t.Api.RequestsTo($"/v4/sports/{Epl}/odds"));
+        Assert.NotEmpty(t.Api.RequestsTo($"/v4/sports/{LigueOne}/events"));
+
+        // A week after its latest event (6 December), it is tried again.
+        t.Clock.SetUtcNow(Utc(13, 16));
+        Assert.Contains(Epl, t.App.GetSportCollection().CollectedKeys);
+    }
+
+    [Fact]
     public async Task The_threshold_needs_that_many_unsettleable_events_in_a_row()
     {
         using var t = await AfterEplResultIsLostAsync(threshold: 2);
@@ -100,15 +125,15 @@ public sealed class SportCoverageTests
     }
 
     [Fact]
-    public async Task The_odds_of_an_excluded_sport_are_still_collected_and_a_result_brings_it_back()
+    public async Task The_scores_of_an_excluded_sport_are_still_asked_for_and_a_result_brings_it_back()
     {
         using var t = await AfterEplResultIsLostAsync(threshold: 1);
         Assert.NotEmpty(t.App.GetOddsHistory(NewEpl));
 
-        // Next window: the EPL odds are still captured.
+        // Next window: the EPL is no longer priced, but the scores of its stored events are still asked for.
         t.Clock.SetUtcNow(Utc(6, 7));
         await t.App.RunCollectorPassAsync(Ct);
-        Assert.Equal(2, t.App.GetOddsHistory(NewEpl).Count);
+        Assert.Single(t.App.GetOddsHistory(NewEpl));
 
         // The EPL feed finally gives a result: the sport can be bet on again.
         t.Api.Answer(EplScores, $$"""

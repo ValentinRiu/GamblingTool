@@ -20,6 +20,11 @@ public enum SportCollectionMode
 /// </param>
 /// <param name="Selected">Checked by the user, for <see cref="SportCollectionMode.Selected"/>.</param>
 /// <param name="UpcomingEvents">Events of the sport that have not kicked off, among those stored.</param>
+/// <param name="NoResults">
+/// The Odds API gives no results for it: its latest finished events all went without a score (see
+/// <see cref="SportCoverage.IsExcluded"/>). Its bets could never be settled, so it is not collected; it is tried again
+/// once its latest event is a week old.
+/// </param>
 public sealed record CollectionSport(
     string Key,
     string Group,
@@ -27,7 +32,8 @@ public sealed record CollectionSport(
     bool Active,
     bool? HasDraw,
     bool Selected,
-    int UpcomingEvents)
+    int UpcomingEvents,
+    bool NoResults = false)
 {
     /// <summary>A match of this sport ends in a win or a loss: no draw odds.</summary>
     public bool IsTwoWay => HasDraw is { } hasDraw ? !hasDraw : SportCollection.GuessTwoWay(Group, Key);
@@ -51,7 +57,7 @@ public sealed record SportCollection(SportCollectionMode Mode, IReadOnlyList<Col
     /// <summary>Whether the collector spends credits on this sport.</summary>
     public bool IsCollected(CollectionSport sport) => IsCollected(Mode, sport);
 
-    public static bool IsCollected(SportCollectionMode mode, CollectionSport sport) => mode switch
+    public static bool IsCollected(SportCollectionMode mode, CollectionSport sport) => !sport.NoResults && mode switch
     {
         SportCollectionMode.TwoWayOnly => sport.IsTwoWay,
         SportCollectionMode.Selected => sport.Selected,

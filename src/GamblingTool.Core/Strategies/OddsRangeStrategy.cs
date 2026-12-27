@@ -67,7 +67,11 @@ public sealed class OddsRangeStrategy : IDescribedStrategy
         return null;
     }
 
-    public IReadOnlyList<BetProposal> Decide(StrategyContext context)
+    public IReadOnlyList<BetProposal> Decide(StrategyContext context) =>
+        Picks(context).Select(p => BetProposal.Single(p.Event.EventId, p.Pick.Outcome)).ToList();
+
+    /// <summary>The outcome picked on each event that meets the parameters, in the order of the events.</summary>
+    internal static IEnumerable<(MarketEvent Event, OutcomeOdds Pick)> Picks(StrategyContext context)
     {
         var p = context.Parameters;
         var onHighest = p.String("Target") == Highest;
@@ -78,7 +82,6 @@ public sealed class OddsRangeStrategy : IDescribedStrategy
         var maxGap = p.Decimal("MaxGap", decimal.MaxValue);
         var sport = p.String("Sport");
 
-        var proposals = new List<BetProposal>();
         foreach (var e in context.Events)
         {
             if (sport is not null && !e.SportKey.StartsWith(sport, StringComparison.OrdinalIgnoreCase))
@@ -99,11 +102,13 @@ public sealed class OddsRangeStrategy : IDescribedStrategy
             var gap = gapOnHighest ? highest.Price - secondHighest.Price : secondLowest.Price - lowest.Price;
             if (!tied && pick.Price >= minOdds && pick.Price <= maxOdds && gap >= minGap && gap <= maxGap)
             {
-                proposals.Add(BetProposal.Single(e.EventId, pick.Outcome));
+                yield return (e, pick);
             }
         }
-        return proposals;
     }
 
     private string Label(string name) => ParameterInfos.Single(i => i.Name == name).Label;
+
+    /// <summary>Checks odds and gap bounds; shared with <see cref="ComboStrategy"/>.</summary>
+    internal static string? ValidateBounds(StrategyParameters parameters) => new OddsRangeStrategy().Validate(parameters);
 }
