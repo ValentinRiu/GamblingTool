@@ -75,6 +75,22 @@ public sealed class SportCoverageTests
     }
 
     [Fact]
+    public async Task Results_lost_while_the_collector_did_not_run_do_not_exclude_a_sport()
+    {
+        using var t = new TestApp(sportExclusionThreshold: 1);
+        await t.App.RunCollectorPassAsync(Ct);
+
+        // The computer stays off until 6 December: every game of 2 December is past the deadline, never asked for.
+        t.Api.NoNewEvents().Answer(LigueOneScores, "[]").Answer(EplScores, "[]");
+        t.Clock.SetUtcNow(Utc(6, 7));
+        await t.App.RunCollectorPassAsync(Ct);
+
+        Assert.Equal(EventStatus.Unsettleable, t.App.GetEvent("ev-l1-psg-lyon")!.Status);
+        Assert.All(t.App.GetSportCoverage(), c => Assert.Equal((0, false), (c.FinishedEvents, c.IsExcluded)));
+        Assert.DoesNotContain(t.App.GetSportCollection().Sports, s => s.NoResults);
+    }
+
+    [Fact]
     public async Task Scores_wait_until_no_game_of_the_sport_is_in_play()
     {
         using var t = new TestApp();

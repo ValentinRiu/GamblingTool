@@ -39,7 +39,8 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   matchs qui ont un pari, les seuls où l'écart avec la clôture est mesuré : bien moins de crédits.
   `SportExclusionThreshold` (5 par défaut, 0 pour désactiver) règle l'exclusion automatique : un sport est exclu des
   paris quand ses N derniers événements terminés n'ont tous obtenu aucun résultat (non réglables, 3 jours après le
-  coup d'envoi). Il n'est plus collecté (nouvel essai une fois par semaine), mais les scores de ses matchs déjà
+  coup d'envoi) alors que ses scores ont été demandés à temps : un match perdu parce que le collecteur ne tournait
+  pas (PC éteint) ne compte pas. Il n'est plus collecté (nouvel essai une fois par semaine), mais les scores de ses matchs déjà
   enregistrés continuent d'être demandés : dès qu'un résultat revient, il est de nouveau ouvert aux paris. La couverture d'un sport = événements réglés (résultat ou annulation) / événements terminés.
   `ManualBookmaker` (`winamax_fr` par défaut) : le bookmaker du compte Manuel ;
 - `gamblingtool.db` : la base SQLite ;

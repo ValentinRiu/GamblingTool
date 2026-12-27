@@ -9,6 +9,9 @@ internal sealed partial class GamblingStore
     /// Every sport with at least one stored event. Finished events are Completed, Cancelled or Unsettleable;
     /// settled ones are those with a result (Completed or Cancelled). A sport is excluded when its
     /// <paramref name="exclusionThreshold"/> most recent finished events are all unsettleable (0 disables it).
+    /// An unsettleable event only counts if its sport's scores were asked for while the feed should have had its
+    /// result (from <see cref="GamblingToolApp.ResultCheckDelay"/> to <see cref="GamblingToolApp.ScoresDaysFrom"/>
+    /// days after kick-off): one lost because the collector did not run (computer off) says nothing about the API.
     /// </summary>
     public IReadOnlyList<SportCoverage> GetSportCoverage(int exclusionThreshold)
     {
@@ -25,8 +28,13 @@ internal sealed partial class GamblingStore
             WITH finished AS (
                 SELECT sport_key, status,
                        ROW_NUMBER() OVER (PARTITION BY sport_key ORDER BY commence_time DESC, id DESC) AS rn
-                FROM events
-                WHERE status IN ('Completed', 'Cancelled', 'Unsettleable'))
+                FROM events e
+                WHERE status IN ('Completed', 'Cancelled')
+                   OR (status = 'Unsettleable' AND EXISTS (
+                        SELECT 1 FROM api_calls c
+                        WHERE c.kind = 'Scores' AND c.sport_key = e.sport_key
+                          AND julianday(c.at) >= julianday(e.commence_time) + $checkDelay
+                          AND julianday(c.at) <= julianday(e.commence_time) + $feedDays)))
             SELECT s.key, s.title,
                    COUNT(f.status),
                    COALESCE(SUM(f.status <> 'Unsettleable'), 0),
@@ -38,7 +46,8 @@ internal sealed partial class GamblingStore
             GROUP BY s.key, s.title
             ORDER BY s.title;
             """;
-        Bind(cmd, ("$n", exclusionThreshold));
+        Bind(cmd, ("$n", exclusionThreshold), ("$checkDelay", GamblingToolApp.ResultCheckDelay.TotalDays),
+            ("$feedDays", (double)GamblingToolApp.ScoresDaysFrom));
         using var reader = cmd.ExecuteReader();
         var result = new List<SportCoverage>();
         while (reader.Read())
