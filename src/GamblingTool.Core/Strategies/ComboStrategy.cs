@@ -24,7 +24,7 @@ public sealed class ComboStrategy : IDescribedStrategy
             "Facultatif, 1 par défaut."),
         new("Order", "Sélections prises en premier", StrategyParameterKind.Choice, Required: true,
             "Comment choisir parmi les matchs possibles.",
-            [new(Safest, "Les plus sûres (cotes les plus basses)"), new(Soonest, "Les matchs les plus proches")]),
+            [new(Safest, "Les plus sûres (cotes basses)"), new(Soonest, "Les matchs les plus proches")]),
         .. new OddsRangeStrategy().ParameterInfos,
     ];
 

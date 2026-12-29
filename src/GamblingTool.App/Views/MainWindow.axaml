@@ -89,7 +89,7 @@
       <ListBox ItemsSource="{Binding Events}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:EventRowViewModel">
-            <Grid ColumnDefinitions="110,*,Auto,90">
+            <Grid ColumnDefinitions="125,*,Auto,90">
               <TextBlock Grid.Column="0" Text="{Binding KickOff}" VerticalAlignment="Center" />
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                 <TextBlock Text="{Binding Match}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
