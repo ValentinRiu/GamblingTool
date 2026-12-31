@@ -104,7 +104,7 @@ public sealed class CreditBudgetTests
     }
 
     [Fact]
-    public async Task A_sport_skipped_for_budget_is_captured_when_the_next_day_budget_allows_it_within_the_window()
+    public async Task A_budget_day_runs_from_one_morning_capture_to_the_next_not_from_midnight_utc()
     {
         // Day budget 1: only Ligue 1 the first morning.
         using var t = new TestApp(monthlyCreditCap: 30);
@@ -113,16 +113,19 @@ public sealed class CreditBudgetTests
         t.Clock.Advance(TimeSpan.FromMinutes(30));
         var second = await t.App.RunCollectorPassAsync(Ct);
 
-        // 01:30 in Paris: a new UTC day (budget (30 − 1) / 29 = 1), still the window opened at 08:00.
+        // 01:30 in Paris: a new UTC day, but still the budget day opened at 08:00: nothing more to spend.
         t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 3, 0, 30, 0, TimeSpan.Zero));
         var third = await t.App.RunCollectorPassAsync(Ct);
+        Assert.Equal(1, t.App.GetCreditUsage().UsedToday);
 
-        Assert.Equal([1, 0, 1], new[] { first, second, third }.Select(p => p.CreditsSpent));
-        Assert.Equal([Epl], first.OddsSkippedForBudget);
-        Assert.Equal([Epl], second.OddsSkippedForBudget);
-        Assert.Empty(third.OddsSkippedForBudget);
+        Assert.Equal([1, 0, 0], new[] { first, second, third }.Select(p => p.CreditsSpent));
+        Assert.Equal([Epl], third.OddsSkippedForBudget);
         Assert.Single(t.Api.RequestsTo(LigueOneOdds));
-        Assert.Single(t.Api.RequestsTo(EplOdds));
+        Assert.Empty(t.Api.RequestsTo(EplOdds));
+
+        // 08:00 in Paris: a new budget day, (30 − 1) / 29 = 1 credit, spent on the new morning capture first.
+        t.Clock.SetUtcNow(new DateTimeOffset(2026, 12, 3, 7, 0, 0, TimeSpan.Zero));
+        Assert.Equal((0, 1), (t.App.GetCreditUsage().UsedToday, t.App.GetCreditUsage().DayBudget));
     }
 
     [Fact]

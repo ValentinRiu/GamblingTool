@@ -37,6 +37,7 @@ public sealed record ApiCallView(
 
 /// <summary>
 /// Credit state at a moment. Months and days are UTC (The Odds API resets its quota each month).
+/// A budget day runs from one morning capture to the next (08:00 Paris), never before the month (UTC) starts.
 /// The day's budget is (monthly cap − credits used this month before today) / days left in the month, today included:
 /// credits left unused one day are spread over the following days.
 /// </summary>
@@ -64,13 +65,14 @@ public sealed record CreditUsage(
     /// <summary>True when a call estimated at <paramref name="cost"/> credits fits in what is left today.</summary>
     public bool CanAfford(int cost) => cost <= 0 || AvailableToday is not { } available || cost <= available;
 
-    internal static int? ComputeDayBudget(int? monthlyCap, int usedBeforeToday, DateTimeOffset now)
+    /// <param name="dayStart">Start of the budget day: the morning window's start, or the month's if later.</param>
+    internal static int? ComputeDayBudget(int? monthlyCap, int usedBeforeToday, DateTimeOffset dayStart)
     {
         if (monthlyCap is not { } cap)
         {
             return null;
         }
-        var utc = now.UtcDateTime;
+        var utc = dayStart.UtcDateTime;
         var daysLeft = DateTime.DaysInMonth(utc.Year, utc.Month) - utc.Day + 1;
         return Math.Max(0, cap - usedBeforeToday) / daysLeft;
     }

@@ -27,7 +27,8 @@ Les fichiers sont dans `%AppData%/GamblingTool/` (la variable d'environnement `G
   et le code de sortie 2.
   `MonthlyCreditCap` est le plafond mensuel de crédits (500 par défaut, l'offre gratuite). Le collecteur ne le dépasse
   jamais : chaque jour, il peut dépenser (plafond − crédits déjà consommés ce mois-ci avant aujourd'hui) / jours restants
-  dans le mois, mois et jours comptés en UTC. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
+  dans le mois. Le mois est compté en UTC, et un « jour » va d'une capture du matin à la suivante (8 h, heure de
+  Paris) : les clôtures et les scores de la nuit ne prennent jamais les crédits de la capture du lendemain. Il dépense dans cet ordre : cotes du matin (les sports qui ont le plus
   d'événements d'abord), scores des sports avec des paris en cours, autres scores. Chaque appel est journalisé avec son
   coût dans la table `api_calls`. Les scores d'un sport attendent qu'aucun de ses matchs ne soit en cours (coup
   d'envoi il y a moins de 2 heures) : un seul appel règle toute la soirée, sans attendre plus de 12 heures.

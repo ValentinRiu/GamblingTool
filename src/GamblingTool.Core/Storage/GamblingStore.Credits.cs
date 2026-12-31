@@ -24,7 +24,10 @@ internal sealed partial class GamblingStore
     {
         var utc = now.UtcDateTime;
         var monthStart = new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero);
-        var dayStart = new DateTimeOffset(utc.Date, TimeSpan.Zero);
+        // A budget day runs from one morning capture to the next (08:00 Paris), so that the night's closings and
+        // scores never take the credits of the next morning capture. It never starts before the month.
+        var windowStart = MorningWindows.StartOf(now);
+        var dayStart = windowStart > monthStart ? windowStart : monthStart;
 
         using var connection = Open();
         var usedThisMonth = Convert.ToInt32(Scalar(connection, null,
@@ -44,7 +47,7 @@ internal sealed partial class GamblingStore
             monthlyCap,
             usedThisMonth,
             usedToday,
-            CreditUsage.ComputeDayBudget(monthlyCap, usedThisMonth - usedToday, now),
+            CreditUsage.ComputeDayBudget(monthlyCap, usedThisMonth - usedToday, dayStart),
             remaining is null or DBNull ? null : Convert.ToInt32(remaining));
     }
 
